@@ -2,7 +2,7 @@ name: Fork debug APK
 
 on:
   push:
-    branches: [feature/live-hls-playback, feature/trash-video]
+    branches: [feature/live-hls-playback, feature/trash-video, feature/live-hls-and-trash]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'feature/trash-video' && 'immich-tv-live-hls-trash-debug' || 'immich-tv-live-hls-debug' }}
+          name: ${{ github.ref_name != 'feature/live-hls-playback' && 'immich-tv-live-hls-trash-debug' || 'immich-tv-live-hls-debug' }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

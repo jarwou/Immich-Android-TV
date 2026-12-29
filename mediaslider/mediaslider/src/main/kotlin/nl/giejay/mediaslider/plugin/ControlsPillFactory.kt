@@ -107,11 +107,7 @@ internal object ControlsPillFactory {
 
         val pillBar = buildPillBar(context, style)
         root.addView(pillBar)
-        val fill = View(context)
-        val track = FrameLayout(context).apply {
-            visibility = View.GONE
-            addView(fill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
-        }
+        val (track, fill) = buildProgressTrack(context)
 
         val buttons = PillButtonFactory(context, style, onInteraction)
         val previous = pillBar.addButton(buttons.iconButton(PREVIOUS))
@@ -159,6 +155,15 @@ internal object ControlsPillFactory {
             progressTrack = track,
             progressFill = fill,
         )
+    }
+
+    private fun buildProgressTrack(context: Context): Pair<FrameLayout, View> {
+        val fill = View(context)
+        val track = FrameLayout(context).apply {
+            visibility = View.GONE
+            addView(fill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        return track to fill
     }
 
     private fun buildPillBar(context: Context, style: SliderStyle) = LinearLayout(context).apply {

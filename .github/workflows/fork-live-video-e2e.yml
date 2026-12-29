@@ -2,7 +2,7 @@ name: Fork live video E2E
 
 on:
   push:
-    branches: [feature/live-hls-playback, feature/trash-video]
+    branches: [feature/live-hls-playback, feature/trash-video, feature/live-hls-and-trash]
   workflow_dispatch:
 
 concurrency:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: ${{ fromJSON(github.ref_name == 'feature/trash-video' && '["live_video","trash_video"]' || '["live_video"]') }}
+        feature: ${{ fromJSON(github.ref_name != 'feature/live-hls-playback' && '["live_video","trash_video"]' || '["live_video"]') }}
     env:
       IMMICH_VERSION: v4.0.1
       E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
