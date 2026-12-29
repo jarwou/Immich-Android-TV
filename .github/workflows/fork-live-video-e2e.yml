@@ -90,8 +90,7 @@ jobs:
 
       # Right after boot the emulator sometimes drops off adb for a moment, and the action's
       # unlock call (`adb shell input keyevent 82`, no retry) then fails before any test runs.
-      # The script leaves a marker when it starts, so only such boot failures get one more try;
-      # a real test failure fails the job straight away.
+      # Retry one isolated emulator boot or instrumentation failure, never an actual app assertion.
       - name: Run Android TV E2E tests in emulator
         id: e2e
         continue-on-error: true
@@ -103,20 +102,21 @@ jobs:
           arch: x86_64
           profile: tv_1080p
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
-          script: touch "$RUNNER_TEMP/e2e-started" && cd e2e && npm run test:android -- --skip-static --slots 1 --feature live_video
+          script: bash e2e/run-live-video-ci.sh
 
       - name: Fail if the E2E tests ran and failed
         if: steps.e2e.outcome == 'failure'
         run: |
-          if [ -e "$RUNNER_TEMP/e2e-started" ]; then
+          if [ -e "$RUNNER_TEMP/e2e-started" ] && [ ! -e "$RUNNER_TEMP/e2e-infra-failure" ]; then
             echo "::error::E2E scenarios failed"
             exit 1
           fi
-          echo "::warning::The emulator failed before the E2E tests started; retrying once."
+          echo "::warning::The emulator or its test instrumentation failed; retrying once."
 
-      - name: Retry Android TV E2E tests after an emulator boot failure
+      - name: Retry Android TV E2E tests after an emulator infrastructure failure
         if: steps.e2e.outcome == 'failure'
         uses: reactivecircus/android-emulator-runner@v2
         with: *e2e-emulator

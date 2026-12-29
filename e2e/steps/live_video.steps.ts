@@ -51,9 +51,18 @@ Given(
   },
 )
 
+
+async function verifyHlsSegment(url: string, headers: Record<string, string>, expectedBox: string) {
+  const result = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) })
+  if (!result.ok) throw new Error(`HLS segment HTTP ${result.status}: ${(await result.text()).slice(0, 400)}`)
+  const bytes = Buffer.from(await result.arrayBuffer())
+  if (!bytes.includes(Buffer.from(expectedBox))) throw new Error(`HLS segment did not contain an MP4 ${expectedBox} box`)
+  log(`HLS segment verified: ${expectedBox}, ${bytes.length} bytes`)
+}
+
 // Verify the actual server endpoint independently of the Android player; allow time
 // for background keyframe indexing after a new upload. Close the probe session.
-Given('the server can supply an HLS playlist for the seeded video', { timeout: 90_000 }, async function (this: ImmichWorld) {
+Given('the server can supply an HLS playlist for the seeded video', { timeout: 150_000 }, async function (this: ImmichWorld) {
   const assetId = this.seededAlbums.at(-1)?.assetIds[0]
   if (!assetId) throw new Error('No video has been seeded')
   const base = `${immichUrl()}/api/assets/${assetId}/video/stream/`
@@ -74,12 +83,15 @@ Given('the server can supply an HLS playlist for the seeded video', { timeout: 9
   if (!master.startsWith('#EXTM3U') || !variant) throw new Error(`No HLS variants were ready: ${master.slice(0, 400)}`)
   const sessionId = variant.split('/')[0]
   try {
-    const res = await fetch(`${base}${variant}`, { headers, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(`${base}${variant}`, { headers: { ...headers, 'x-immich-hls-pos': '0' }, signal: AbortSignal.timeout(20_000) })
     const media = await res.text()
     if (!res.ok || !media.includes('#EXT-X-MAP:')) {
       throw new Error(`Server HLS media playlist HTTP ${res.status}: ${media.slice(0, 400)}`)
     }
     log(`HLS server master and media playlists verified: ${master.split('\n').find((line) => line.startsWith('#EXT-X-STREAM-INF:'))}`)
+    const segmentBase = new URL('.', `${base}${variant}`).href
+    await verifyHlsSegment(`${segmentBase}init.mp4`, { ...headers, 'x-immich-hls-init-segment': '0' }, 'ftyp')
+    await verifyHlsSegment(`${segmentBase}seg_0.m4s`, headers, 'moof')
   } finally {
     const closed = await fetch(`${base}${sessionId}`, { method: 'DELETE', headers, signal: AbortSignal.timeout(10_000) })
     if (!closed.ok) log(`HLS probe session close returned HTTP ${closed.status}`)

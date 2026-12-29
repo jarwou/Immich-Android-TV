@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+mkdir -p reports/diagnostics
+rm -f "$RUNNER_TEMP/e2e-infra-failure"
+# Do not begin an Appium session during the burst of reconnects immediately after boot.
+stable=0
+for attempt in {1..60}; do
+    if [[ "$(adb get-state 2>/dev/null || true)" == device ]] &&
+       [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+        stable=$((stable + 1))
+        if (( stable >= 5 )); then break; fi
+    else
+        stable=0
+    fi
+    sleep 2
+done
+if (( stable < 5 )); then
+    touch "$RUNNER_TEMP/e2e-infra-failure"
+    echo "::error::Emulator did not stabilise"
+    exit 1
+fi
+touch "$RUNNER_TEMP/e2e-started"
+
+# Keep player and crash logs even if UiAutomator disconnects. Only collect relevant tags.
+logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
+(
+    while true; do
+        adb logcat -v threadtime -s VideoPlaybackSource:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
+        sleep 1
+    done
+) &
+logger_pid=$!
+cleanup() {
+    pkill -P "$logger_pid" 2>/dev/null || true
+    kill "$logger_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+status=0
+npm run test:android -- --skip-static --slots 1 --feature live_video || status=$?
+if (( status != 0 )); then
+    # Only retry when every failed scenario is demonstrably a test-device connection failure.
+    # Preserve app assertion failures instead of masking them with a retry.
+    if node --input-type=module -e '
+        import fs from "node:fs";
+        const runs = fs.readdirSync("reports/runs").sort().reverse();
+        const report = JSON.parse(fs.readFileSync("reports/runs/" + runs[0] + "/results.json", "utf8"));
+        const failed = report.scenarios.filter(s => s.status !== "passed");
+        const infra = /instrumentation process is not running|device offline|device .+ not found|Could not proxy command.*socket hang up/i;
+        process.exit(failed.length && failed.every(s => infra.test(s.error || "")) ? 0 : 1);
+    '; then
+        touch "$RUNNER_TEMP/e2e-infra-failure"
+    fi
+fi
+exit "$status"
