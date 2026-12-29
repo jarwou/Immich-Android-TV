@@ -50,7 +50,7 @@ When('I resume the review video', async () => {
 When('I cycle the playback speed to {string}', async (expected: string) => {
   await dpadSelect(speed)
   await eventually(`speed button displays ${expected}`, async () => {
-    return (await $(speed).getAttribute('content-desc')).includes(expected)
+    return (await $(speed).getAttribute('content-desc'))?.includes(expected) === true
   }, 5_000)
 })
 
