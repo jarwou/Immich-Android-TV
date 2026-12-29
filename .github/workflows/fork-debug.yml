@@ -31,7 +31,7 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: immich-tv-live-hls-debug
+          name: ${{ github.ref_name == 'feature/trash-video' && 'immich-tv-live-hls-trash-debug' || 'immich-tv-live-hls-debug' }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

@@ -314,11 +314,9 @@ class ControlsOverlayPlugin(
             callbacks.onOpenOverlay()
         }
         v.trashButton.setOnClickListener {
-            val item = currentItem ?: return@setOnClickListener
-            if (callbacks.allowTrashVideo && item.type == SliderItemType.VIDEO) {
-                callbacks.onTrashVideo(item.mainItem.id)
-                rescheduleAutoHide()
-            }
+            currentItem?.takeIf { callbacks.allowTrashVideo && isVideoItem }
+                ?.let { callbacks.onTrashVideo(it.mainItem.id) }
+            rescheduleAutoHide()
         }
         v.seekBar.setOnSeekBarChangeListener(seekBarListener())
     }

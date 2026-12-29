@@ -68,6 +68,7 @@ data class ApiClientConfig(
 // Immich rejects /search/metadata and /search/random requests with a size above 1000 (400 Bad Request)
 const val MAX_SEARCH_PAGE_SIZE = 1000
 private const val MAX_CONCURRENT_SIMILAR_REQUESTS = 4
+private const val HTTP_NO_CONTENT = 204
 
 // internal so app/src/test can call it directly without instantiating ApiClient/Retrofit
 internal fun buildListAssetsSearchRequest(
@@ -347,11 +348,14 @@ class ApiClient(private val config: ApiClientConfig) {
     suspend fun moveAssetToTrash(id: String): Either<String, Unit> {
         val features = executeAPICall(200) { service.getServerFeatures() }
             .getOrElse { return Either.Left(it) }
-        if (!features.trash) return Either.Left("Trash is disabled on this Immich server")
-        return executeAPICall(204) {
-            val response = service.moveAssetToTrash(MoveAssetToTrashRequest(id))
-            // A successful HTTP 204 intentionally has no body.
-            if (response.code() == 204) Response.success(Unit, response.raw()) else response
+        return if (features.trash) {
+            executeAPICall(HTTP_NO_CONTENT) {
+                val response = service.moveAssetToTrash(MoveAssetToTrashRequest(id))
+                // A successful HTTP 204 intentionally has no body.
+                if (response.code() == HTTP_NO_CONTENT) Response.success(Unit, response.raw()) else response
+            }
+        } else {
+            Either.Left("Trash is disabled on this Immich server")
         }
     }
 

@@ -14,9 +14,13 @@ permissions:
 
 jobs:
   e2e:
-    name: Live video playback on Immich v4
+    name: Immich v4 Android TV E2E (${{ matrix.feature }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: ${{ fromJSON(github.ref_name == 'feature/trash-video' && '["live_video","trash_video"]' || '["live_video"]') }}
     env:
       IMMICH_VERSION: v4.0.1
       E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
@@ -105,7 +109,7 @@ jobs:
           ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
-          script: bash e2e/run-live-video-ci.sh ${{ github.ref_name == 'feature/trash-video' && 'trash_video' || 'live_video' }}
+          script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}
 
       - name: Fail if the E2E tests ran and failed
         if: steps.e2e.outcome == 'failure'
@@ -125,7 +129,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-e2e-reports
+          name: android-e2e-reports-${{ matrix.feature }}
           path: e2e/reports/
           if-no-files-found: ignore
           retention-days: 3

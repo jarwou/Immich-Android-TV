@@ -235,50 +235,50 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     private fun settlePage(sliderItemIndex: Int) {
         controller.stopPlayer()
-        if (sliderItemIndex != mPager.currentItem) {
+        if (sliderItemIndex != mPager.currentItem) return
+        val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
+        viewPlugins.forEach {
+            it.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
+        }
+        config.onAssetSelected(sliderItem)
+        if (sliderItem.type == SliderItemType.VIDEO) {
+            settleVideoPage(sliderItem, sliderItemIndex)
+        } else {
+            settleImagePage(sliderItem, sliderItemIndex)
+        }
+    }
+
+    private fun settleVideoPage(sliderItem: SliderItemViewHolder, index: Int) {
+        val viewTag = mPager.findViewWithTag<ExoPlayerView>("view$index") ?: return
+        val player = viewTag.getPlayer()
+        if (!viewTag.isReady() || player == null) {
+            Timber.e("Player is not initialized properly, cannot play video.")
+            Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG)
+                .show()
             return
         }
-        val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
-        val mainItem = sliderItem.mainItem
-
-        viewPlugins.forEach { plugin ->
-            plugin.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
+        controller.setCurrentPlayer(player)
+        player.seekTo(0, 0)
+        if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
+            viewTag.videoPlayback.prepare(sliderItem.mainItem, config.playback, defaultExoFactory, player)
         }
+        if (!config.playback.isVideoSoundEnable) player.volume = 0f
+        player.playWhenReady = true
+        controller.configureController(sliderItem, index)
+    }
 
-        config.onAssetSelected(sliderItem)
-
-        if (sliderItem.type == SliderItemType.VIDEO) {
-            val viewTag = mPager.findViewWithTag<ExoPlayerView>("view$sliderItemIndex") ?: return
-            if (!viewTag.isReady()) {
-                Timber.e("Player is not initialized properly, cannot play video.")
-                Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG).show()
-                return
-            }
-            val player = viewTag.getPlayer()!!
-            controller.setCurrentPlayer(player)
-            player.seekTo(0, 0)
-            if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
-                viewTag.videoPlayback.prepare(mainItem, config.playback, defaultExoFactory, player)
-            }
-            if (!config.playback.isVideoSoundEnable) {
-                player.volume = 0f
-            }
-            player.playWhenReady = true
-            controller.configureController(sliderItem, sliderItemIndex)
-        } else {
-            controller.setCurrentPlayer(null)
-            controller.configureController(sliderItem, sliderItemIndex)
-            if (controller.slideShowPlaying) {
-                controller.startTimerNextAsset()
-                val viewTag = mPager.findViewWithTag<ViewGroup>("view$sliderItemIndex") ?: return
-                val touchImageView = viewTag.children.first() as? TouchImageView
-                if (touchImageView != null && config.effects.zoomAndScrollPanorama) {
-                    if (config.playback.interval >= 10 && mainItem.isPanorama) {
-                        touchImageView.zoomAndScrollPanorama(config, sliderItem)
-                    } else if (!mainItem.isPanorama) {
-                        touchImageView.zoomAndPanEffect(config, sliderItem)
-                    }
-                }
+    private fun settleImagePage(sliderItem: SliderItemViewHolder, index: Int) {
+        controller.setCurrentPlayer(null)
+        controller.configureController(sliderItem, index)
+        if (!controller.slideShowPlaying) return
+        controller.startTimerNextAsset()
+        val viewTag = mPager.findViewWithTag<ViewGroup>("view$index")
+        val touchImageView = viewTag?.children?.firstOrNull() as? TouchImageView ?: return
+        if (config.effects.zoomAndScrollPanorama) {
+            if (config.playback.interval >= PANORAMA_MIN_INTERVAL_SECONDS && sliderItem.mainItem.isPanorama) {
+                touchImageView.zoomAndScrollPanorama(config, sliderItem)
+            } else if (!sliderItem.mainItem.isPanorama) {
+                touchImageView.zoomAndPanEffect(config, sliderItem)
             }
         }
     }
@@ -327,10 +327,20 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         trashedAssetIds.add(assetId)
         val active = config.items.getOrNull(mPager.currentItem)
         val remaining = config.items.filterNot { it.type == SliderItemType.VIDEO && it.mainItem.id == assetId }
-        if (remaining.isEmpty()) {
+        return if (remaining.isEmpty()) {
             controller.stopPlayer()
-            return false
+            false
+        } else {
+            replaceRemovedClip(remaining, active, removalIndex)
+            true
         }
+    }
+
+    private fun replaceRemovedClip(
+        remaining: List<SliderItemViewHolder>,
+        active: SliderItemViewHolder?,
+        removalIndex: Int,
+    ) {
         val target = remaining.indexOfFirst { it === active }.takeIf { it >= 0 }
             ?: removalIndex.coerceAtMost(remaining.lastIndex)
         controller.stopPlayer()
@@ -344,7 +354,6 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             }
         }
         mPager.requestLayout()
-        return true
     }
 
     protected fun currentItem(): SliderItemViewHolder = config.items[mPager.currentItem]
@@ -412,5 +421,6 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         }
 
         private const val LIVE_VIDEO_READ_TIMEOUT_MS = 30_000
+        private const val PANORAMA_MIN_INTERVAL_SECONDS = 10
     }
 }
