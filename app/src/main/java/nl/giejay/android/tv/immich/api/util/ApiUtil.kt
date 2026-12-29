@@ -73,6 +73,12 @@ object ApiUtil {
         loadEdited: Boolean = false,
     ): String? = getFileUrl(hostName(), assetId, type, forceOriginal, loadEdited)
 
+    /** Immich's real-time HLS stream. Requests use the player's x-api-key header. */
+    fun getLiveVideoUrl(hostName: String, assetId: String?): String? {
+        if (hostName.isBlank() || assetId.isNullOrBlank()) return null
+        return "${hostName.trimEnd('/')}/api/assets/$assetId/video/stream/main.m3u8"
+    }
+
     fun getPersonThumbnail(personId: UUID): String =
         getPersonThumbnail(hostName(), personId.toString()).orEmpty()
 

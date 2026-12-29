@@ -20,6 +20,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.viewpager.widget.ViewPager
 import com.google.common.collect.Iterables
@@ -237,7 +238,11 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
                     controller.setCurrentPlayer(player)
                     player.seekTo(0, 0)
                     if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
-                        prepareMedia(sliderItem.url!!, player, defaultExoFactory)
+                        viewTag.prepareVideo(
+                            mainItem,
+                            config.playback.preferLiveVideo,
+                            defaultExoFactory,
+                        )
                     }
                     if (!config.playback.isVideoSoundEnable) {
                         player.volume = 0f
@@ -356,12 +361,24 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     companion object {
         @SuppressLint("UnsafeOptInUsageError")
-        fun prepareMedia(mediaUrl: String, player: ExoPlayer, factory: DefaultHttpDataSource.Factory) {
-            val mediaUri = Uri.parse(mediaUrl)
-            val mediaItem = MediaItem.fromUri(mediaUri)
-            val mediaSource = ProgressiveMediaSource.Factory(factory).createMediaSource(mediaItem)
+        fun prepareMedia(
+            mediaUrl: String,
+            player: ExoPlayer,
+            factory: DefaultHttpDataSource.Factory,
+            liveVideo: Boolean = false,
+        ) {
+            val mediaItem = MediaItem.fromUri(Uri.parse(mediaUrl))
+            val mediaSource = if (liveVideo) {
+                // Immich can take up to 15 seconds to transcode a requested segment.
+                factory.setReadTimeoutMs(LIVE_VIDEO_READ_TIMEOUT_MS)
+                HlsMediaSource.Factory(factory).createMediaSource(mediaItem)
+            } else {
+                ProgressiveMediaSource.Factory(factory).createMediaSource(mediaItem)
+            }
             player.setMediaSource(mediaSource, 0L)
             player.prepare()
         }
+
+        private const val LIVE_VIDEO_READ_TIMEOUT_MS = 30_000
     }
 }

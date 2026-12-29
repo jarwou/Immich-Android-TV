@@ -14,6 +14,7 @@ data object ViewSlideshowDisplayPrefScreen : PrefScreen(
                 SLIDER_AUTO_HIDE_CONTROLS,
                 SLIDER_ONLY_USE_THUMBNAILS,
                 SLIDER_FORCE_ORIGINAL_VIDEO,
+                SLIDER_LIVE_VIDEO,
                 SLIDER_CORRECT_VERTICAL_VIDEO_COLORS,
                 SLIDER_DPAD_SEEK_IN_VIDEO,
                 SLIDER_LOAD_EDITED_PHOTO,

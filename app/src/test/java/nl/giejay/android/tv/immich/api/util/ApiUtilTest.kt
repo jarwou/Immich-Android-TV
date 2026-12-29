@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.ResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -13,6 +14,16 @@ import org.mockito.Mockito.`when`
 import retrofit2.Response
 
 class ApiUtilTest {
+
+    @Test
+    fun liveVideoUrlUsesHlsEndpointWithoutCredentials() {
+        assertEquals(
+            "https://photos.example.com/prefix/api/assets/video-id/video/stream/main.m3u8",
+            ApiUtil.getLiveVideoUrl("https://photos.example.com/prefix/", "video-id"),
+        )
+        assertNull(ApiUtil.getLiveVideoUrl("", "video-id"))
+        assertNull(ApiUtil.getLiveVideoUrl("https://photos.example.com", null))
+    }
 
     @Test
     fun `403 with required permission all body returns exact existing message and reads body once`(): Unit = runBlocking {

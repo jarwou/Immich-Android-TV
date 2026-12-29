@@ -10,6 +10,7 @@ import nl.giejay.android.tv.immich.shared.prefs.API_KEY
 import nl.giejay.android.tv.immich.shared.prefs.FakeAppPreferences
 import nl.giejay.android.tv.immich.shared.prefs.HOST_NAME
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
+import nl.giejay.android.tv.immich.shared.prefs.SLIDER_FORCE_ORIGINAL_VIDEO
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_MERGE_PORTRAIT_PHOTOS
 import nl.giejay.mediaslider.viewmodel.MediaSliderViewModel
 import org.junit.After
@@ -88,6 +89,20 @@ class HomeSliderLauncherTest {
         val item = sliderViewModel.configuration!!.items.single().mainItem
         assertThat(item.url)
             .isEqualTo("https://photos.example.com/api/assets/vid-1/video/playback?apiKey=secret-api-key")
+        assertThat(item.liveVideoUrl)
+            .isEqualTo("https://photos.example.com/api/assets/vid-1/video/stream/main.m3u8")
+    }
+
+    @Test
+    fun originalVideoAndPhotosDoNotUseLiveVideoUrl() {
+        preferences.save(SLIDER_FORCE_ORIGINAL_VIDEO, true)
+        launcher.launch(
+            assets = listOf(testAsset("vid-1", type = "VIDEO"), testAsset("photo-1")),
+            navigate = {},
+        )
+
+        assertThat(sliderViewModel.configuration!!.items.map { it.mainItem.liveVideoUrl })
+            .containsExactly(null, null)
     }
 
     @Test

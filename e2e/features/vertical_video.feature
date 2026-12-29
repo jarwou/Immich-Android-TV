@@ -29,3 +29,33 @@ Feature: Vertical video playback
     And I press the "back" key 3 times
     And I open the slideshow from album "Vertical Corrected"
     Then the vertical video plays upright with orange above blue
+
+  Scenario: Live streaming preference falls back when the server cannot provide HLS
+    Given the Immich test server has live video disabled
+    And the Immich server has an album "Vertical Live Fallback" with a vertical video it serves unchanged
+    And the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_VIEW"
+    And I toggle "pref_row_view_slideshow"
+    And I toggle "pref_row_view_slideshow_display"
+    And I toggle "pref_row_slider_live_video"
+    And I press the "back" key 3 times
+    And I clear live video playback logs
+    And I open the slideshow from album "Vertical Live Fallback"
+    Then the vertical video plays upright with blue above orange
+    And live video playback fell back to normal playback
+
+  Scenario: Play a video using Immich real-time HLS transcoding
+    Given the Immich test server has live video enabled
+    And the Immich server has an album "Vertical Live" with a vertical video it serves unchanged
+    And the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_VIEW"
+    And I toggle "pref_row_view_slideshow"
+    And I toggle "pref_row_view_slideshow_display"
+    And I toggle "pref_row_slider_live_video"
+    And I press the "back" key 3 times
+    And I clear live video playback logs
+    And I open the slideshow from album "Vertical Live"
+    Then the vertical video plays upright with blue above orange
+    And live video playback did not fall back to normal playback
