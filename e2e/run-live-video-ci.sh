@@ -40,6 +40,17 @@ trap cleanup EXIT
 
 status=0
 npm run test:android -- --skip-static --slots 1 --feature "${1:-live_video}" || status=$?
+# Emit concise scenario evidence in the workflow log, even without downloading the report ZIP.
+node --input-type=module -e '
+    import fs from "node:fs";
+    const runs = fs.readdirSync("reports/runs").sort().reverse();
+    const report = JSON.parse(fs.readFileSync("reports/runs/" + runs[0] + "/results.json", "utf8"));
+    for (const s of report.scenarios) {
+        console.log(s.status + ": " + s.name + (s.failedStep ? " / " + s.failedStep : ""));
+        if (s.error) console.log(s.error.split("\n")[0]);
+    }
+' || true
+grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.
     # Preserve app assertion failures instead of masking them with a retry.

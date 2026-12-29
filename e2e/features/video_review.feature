@@ -9,7 +9,12 @@ Feature: Slow motion and fine video scrubbing
     And I toggle "settings_category_VIEW"
     And I toggle "pref_row_view_slideshow"
     And I toggle "pref_row_view_slideshow_display"
-    And I toggle "pref_row_slider_live_video"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    Then "pref_row_slider_auto_hide_controls" shows "30 seconds"
+    When I toggle "pref_row_slider_live_video"
     And I toggle "pref_row_slider_dpad_seek_in_video"
     And I press the "back" key 3 times
     And I clear live video playback logs

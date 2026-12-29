@@ -32,8 +32,13 @@ When('I wait for the live 1080p review clip to start', { timeout: 60_000 }, asyn
 })
 
 When('I pause the review video', async () => {
-  await waitForVisible(play, 5_000)
-  await dpadSelect(play)
+  // Opening the overlay and resuming playback both leave the play/pause pill focused.
+  // Use one remote press rather than re-discovering the whole moving accessibility tree.
+  await eventually('playing review video has the pause button focused', async () => {
+    const button = $(play)
+    return await button.getAttribute('focused') === 'true' && await button.getAttribute('content-desc') === 'Pause'
+  }, 5_000)
+  await pressKey(Key.Center)
   await eventually('review video is paused', async () => {
     const description = await $(play).getAttribute('content-desc')
     return description === 'Play'
