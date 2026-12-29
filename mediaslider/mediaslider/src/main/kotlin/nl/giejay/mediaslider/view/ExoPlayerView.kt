@@ -102,7 +102,7 @@ class ExoPlayerView(
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                if (videoPlayback.tryFallback()) return
+                if (videoPlayback.tryFallback(error)) return
                 // if not handled, let listener handle it
                 val currentPlayer = player ?: return
                 if (!onPlayerError(currentPlayer, error)) {

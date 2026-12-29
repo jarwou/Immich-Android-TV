@@ -1,8 +1,10 @@
 package nl.giejay.mediaslider.view
 
 import androidx.annotation.OptIn
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import nl.giejay.mediaslider.config.PlaybackConfig
 import nl.giejay.mediaslider.model.SliderItem
@@ -37,11 +39,17 @@ internal class VideoPlaybackSource {
         }
     }
 
-    fun tryFallback(): Boolean {
+    @OptIn(UnstableApi::class)
+    fun tryFallback(error: PlaybackException): Boolean {
         val fallback = directPlaybackFallback ?: return false
         clear()
         liveVideoFailed = true
-        Timber.w("Live video stream failed; falling back to normal playback")
+        val cause = error.cause
+        val responseCode = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        Timber.w(
+            "Live video stream failed; falling back to normal playback (%s, cause=%s, HTTP=%s)",
+            error.errorCodeName, cause?.javaClass?.simpleName, responseCode,
+        )
         fallback()
         return true
     }

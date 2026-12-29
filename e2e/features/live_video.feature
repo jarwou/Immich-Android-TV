@@ -18,6 +18,7 @@ Feature: Live video playback
   Scenario: Play a video using Immich real-time HLS transcoding
     Given the Immich test server has live video enabled
     And the Immich server has an album "Vertical Live" with a vertical video it serves unchanged
+    And the server can supply an HLS playlist for the seeded video
     And the app is signed in to the Immich server
     When I open Settings from the navigation rail
     And I toggle "settings_category_VIEW"
@@ -33,6 +34,7 @@ Feature: Live video playback
   Scenario: Live HLS plays a 4K 60 fps clip without a stored transcode
     Given the Immich test server has 1080p live video enabled without offline transcoding
     And the Immich test server has an album "4K60 Live" containing a 4K 60 fps test clip
+    And the server can supply an HLS playlist for the seeded video
     And the app is signed in to the Immich server
     When I open Settings from the navigation rail
     And I toggle "settings_category_VIEW"
