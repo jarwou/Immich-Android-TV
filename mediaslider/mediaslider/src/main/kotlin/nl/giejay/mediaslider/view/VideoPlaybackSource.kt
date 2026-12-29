@@ -54,6 +54,10 @@ internal class VideoPlaybackSource {
         return true
     }
 
+    fun onVideoSizeChanged(width: Int, height: Int) {
+        if (directPlaybackFallback != null) Timber.d("Live video size: %dx%d", width, height)
+    }
+
     fun clear() {
         directPlaybackFallback = null
     }

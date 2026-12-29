@@ -30,6 +30,7 @@ Feature: Live video playback
     And I open the slideshow from album "Vertical Live"
     Then the vertical video plays upright with blue above orange
     And live video playback did not fall back to normal playback
+    And I press the "back" key 1 times
 
   Scenario: Live HLS plays a 4K 60 fps clip without a stored transcode
     Given the Immich test server has 1080p live video enabled without offline transcoding
@@ -45,4 +46,6 @@ Feature: Live video playback
     And I clear live video playback logs
     And I open the slideshow from album "4K60 Live"
     Then the live test clip changes colours during playback
+    And the live player reports a 1920 by 1080 video
     And live video playback did not fall back to normal playback
+    And I press the "back" key 1 times

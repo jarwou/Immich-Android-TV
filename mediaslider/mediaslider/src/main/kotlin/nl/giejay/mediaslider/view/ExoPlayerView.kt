@@ -11,6 +11,7 @@ import android.widget.ProgressBar
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -94,6 +95,10 @@ class ExoPlayerView(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 listener.onIsPlayingChanged(isPlaying)
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoPlayback.onVideoSizeChanged(videoSize.width, videoSize.height)
             }
 
             override fun onRenderedFirstFrame() {

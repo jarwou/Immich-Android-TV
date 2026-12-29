@@ -20,7 +20,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.viewpager.widget.ViewPager
 import com.google.common.collect.Iterables
@@ -367,7 +366,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             val mediaSource = if (liveVideo) {
                 // Immich can take up to 15 seconds to transcode a requested segment.
                 factory.setReadTimeoutMs(LIVE_VIDEO_READ_TIMEOUT_MS)
-                HlsMediaSource.Factory(factory).createMediaSource(mediaItem)
+                createImmichHlsMediaSource(factory, mediaItem)
             } else {
                 ProgressiveMediaSource.Factory(factory).createMediaSource(mediaItem)
             }

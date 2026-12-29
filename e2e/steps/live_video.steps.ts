@@ -133,3 +133,10 @@ Then(/^live video playback (fell back|did not fall back) to normal playback$/, (
     throw new Error(`Expected HLS playback ${expected} to normal playback:\n${logs}`)
   }
 })
+
+Then('the live player reports a {int} by {int} video', (width: number, height: number) => {
+  const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+  if (!logs.includes(`Live video size: ${width}x${height}`)) {
+    throw new Error(`The live player did not report a ${width}x${height} video:\n${logs}`)
+  }
+})
