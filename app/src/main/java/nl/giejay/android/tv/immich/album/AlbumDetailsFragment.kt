@@ -19,6 +19,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import nl.giejay.android.tv.immich.album.details.AlbumDetailsScreen
+import nl.giejay.android.tv.immich.album.details.AlbumDetailsAction
+import nl.giejay.android.tv.immich.slider.TRASHED_CLIP_KEY
 import nl.giejay.android.tv.immich.album.details.AlbumDetailsViewModel
 import nl.giejay.android.tv.immich.api.model.Asset
 import nl.giejay.android.tv.immich.shared.prefs.ACCENT_COLOR
@@ -72,6 +74,14 @@ class AlbumDetailsFragment : Fragment() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val handle = findNavController().currentBackStackEntry?.savedStateHandle
+        if (handle?.remove<Boolean>(TRASHED_CLIP_KEY) == true) {
+            detailsViewModel.onAction(AlbumDetailsAction.Refresh)
         }
     }
 

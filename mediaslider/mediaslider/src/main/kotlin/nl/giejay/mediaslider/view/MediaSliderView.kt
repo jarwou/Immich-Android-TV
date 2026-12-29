@@ -15,6 +15,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.children
+import androidx.core.view.doOnNextLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -76,6 +77,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     private var defaultExoFactory = DefaultHttpDataSource.Factory()
     private var pagerAdapter: ScreenSlidePagerAdapter? = null
     private var loading = false
+    private val trashedAssetIds = mutableSetOf<String>()
     private val ioScope = CoroutineScope(Job() + Dispatchers.IO)
     private val viewPlugins = mutableListOf<SliderViewPlugin>()
     private val viewPluginContext by lazy {
@@ -133,6 +135,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     open fun loadMediaSliderView(config: MediaSliderConfiguration) {
         this.config = config
+        trashedAssetIds.clear()
         viewPlugins.clear()
         viewPlugins.addAll(config.viewPlugins)
 
@@ -213,53 +216,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
                         loading = false
                     }
                 }
-                controller.stopPlayer()
-                if (sliderItemIndex != mPager.currentItem) {
-                    return
-                }
-                val sliderItem = config.items[sliderItemIndex]
-                val mainItem = sliderItem.mainItem
-
-                viewPlugins.forEach { plugin ->
-                    plugin.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
-                }
-
-                config.onAssetSelected(sliderItem)
-
-                if (sliderItem.type == SliderItemType.VIDEO) {
-                    val viewTag = mPager.findViewWithTag<ExoPlayerView>("view$sliderItemIndex") ?: return
-                    if (!viewTag.isReady()) {
-                        Timber.e("Player is not initialized properly, cannot play video.")
-                        Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG).show()
-                        return
-                    }
-                    val player = viewTag.getPlayer()!!
-                    controller.setCurrentPlayer(player)
-                    player.seekTo(0, 0)
-                    if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
-                        viewTag.videoPlayback.prepare(mainItem, config.playback, defaultExoFactory, player)
-                    }
-                    if (!config.playback.isVideoSoundEnable) {
-                        player.volume = 0f
-                    }
-                    player.playWhenReady = true
-                    controller.configureController(sliderItem, sliderItemIndex)
-                } else {
-                    controller.setCurrentPlayer(null)
-                    controller.configureController(sliderItem, sliderItemIndex)
-                    if (controller.slideShowPlaying) {
-                        controller.startTimerNextAsset()
-                        val viewTag = mPager.findViewWithTag<ViewGroup>("view$sliderItemIndex") ?: return
-                        val touchImageView = viewTag.children.first() as? TouchImageView
-                        if (touchImageView != null && config.effects.zoomAndScrollPanorama) {
-                            if (config.playback.interval >= 10 && mainItem.isPanorama) {
-                                touchImageView.zoomAndScrollPanorama(config, sliderItem)
-                            } else if (!mainItem.isPanorama) {
-                                touchImageView.zoomAndPanEffect(config, sliderItem)
-                            }
-                        }
-                    }
-                }
+                settlePage(sliderItemIndex)
             }
 
             override fun onPageSelected(i: Int) {
@@ -274,6 +231,56 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         // Register the listener before selecting the start page so the first asset
         // still gets onPageSelected / onPageSettled (metadata, date overlay, etc.).
         setStartPosition()
+    }
+
+    private fun settlePage(sliderItemIndex: Int) {
+        controller.stopPlayer()
+        if (sliderItemIndex != mPager.currentItem) {
+            return
+        }
+        val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
+        val mainItem = sliderItem.mainItem
+
+        viewPlugins.forEach { plugin ->
+            plugin.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
+        }
+
+        config.onAssetSelected(sliderItem)
+
+        if (sliderItem.type == SliderItemType.VIDEO) {
+            val viewTag = mPager.findViewWithTag<ExoPlayerView>("view$sliderItemIndex") ?: return
+            if (!viewTag.isReady()) {
+                Timber.e("Player is not initialized properly, cannot play video.")
+                Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val player = viewTag.getPlayer()!!
+            controller.setCurrentPlayer(player)
+            player.seekTo(0, 0)
+            if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
+                viewTag.videoPlayback.prepare(mainItem, config.playback, defaultExoFactory, player)
+            }
+            if (!config.playback.isVideoSoundEnable) {
+                player.volume = 0f
+            }
+            player.playWhenReady = true
+            controller.configureController(sliderItem, sliderItemIndex)
+        } else {
+            controller.setCurrentPlayer(null)
+            controller.configureController(sliderItem, sliderItemIndex)
+            if (controller.slideShowPlaying) {
+                controller.startTimerNextAsset()
+                val viewTag = mPager.findViewWithTag<ViewGroup>("view$sliderItemIndex") ?: return
+                val touchImageView = viewTag.children.first() as? TouchImageView
+                if (touchImageView != null && config.effects.zoomAndScrollPanorama) {
+                    if (config.playback.interval >= 10 && mainItem.isPanorama) {
+                        touchImageView.zoomAndScrollPanorama(config, sliderItem)
+                    } else if (!mainItem.isPanorama) {
+                        touchImageView.zoomAndPanEffect(config, sliderItem)
+                    }
+                }
+            }
+        }
     }
 
     fun onDestroy() {
@@ -291,7 +298,8 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     }
 
     private fun addItems(items: List<SliderItemViewHolder>) {
-        setItems(Lists.newArrayList(Iterables.concat(config.items, items)).distinct())
+        val untrashed = items.filterNot { it.mainItem.id in trashedAssetIds }
+        if (untrashed.isNotEmpty()) setItems(Lists.newArrayList(Iterables.concat(config.items, untrashed)).distinct())
     }
 
     fun setItems(items: List<SliderItemViewHolder>) {
@@ -308,6 +316,35 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         if (controller.slideShowPlaying && currentItemType() == SliderItemType.IMAGE) {
             controller.startTimerNextAsset()
         }
+    }
+
+    /** Remove only the clip acknowledged by the server, and keep the next clip at the same index. */
+    fun removeTrashedVideo(assetId: String): Boolean {
+        val removalIndex = config.items.indexOfFirst {
+            it.type == SliderItemType.VIDEO && it.mainItem.id == assetId
+        }
+        if (removalIndex == -1) return config.items.isNotEmpty()
+        trashedAssetIds.add(assetId)
+        val active = config.items.getOrNull(mPager.currentItem)
+        val remaining = config.items.filterNot { it.type == SliderItemType.VIDEO && it.mainItem.id == assetId }
+        if (remaining.isEmpty()) {
+            controller.stopPlayer()
+            return false
+        }
+        val target = remaining.indexOfFirst { it === active }.takeIf { it >= 0 }
+            ?: removalIndex.coerceAtMost(remaining.lastIndex)
+        controller.stopPlayer()
+        controller.setCurrentPlayer(null)
+        setItems(remaining)
+        mPager.setCurrentItem(target, false)
+        mPager.doOnNextLayout {
+            if (mPager.currentItem == target && config.items.getOrNull(target) == remaining[target]) {
+                val nextPlayer = mPager.findViewWithTag<ExoPlayerView>("view$target")?.getPlayer()
+                if (nextPlayer == null || controller.currentPlayer !== nextPlayer) settlePage(target)
+            }
+        }
+        mPager.requestLayout()
+        return true
     }
 
     protected fun currentItem(): SliderItemViewHolder = config.items[mPager.currentItem]

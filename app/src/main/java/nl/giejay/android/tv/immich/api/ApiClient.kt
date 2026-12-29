@@ -20,6 +20,7 @@ import nl.giejay.android.tv.immich.api.model.PhotoSearchRequest
 import nl.giejay.android.tv.immich.api.model.PeopleResponse
 import nl.giejay.android.tv.immich.api.model.SearchRequest
 import nl.giejay.android.tv.immich.api.model.UpdateAssetRequest
+import nl.giejay.android.tv.immich.api.model.MoveAssetToTrashRequest
 import nl.giejay.android.tv.immich.api.model.SearchResponse
 import nl.giejay.android.tv.immich.api.model.TimeBucketSummary
 import nl.giejay.android.tv.immich.api.model.TimelineAsset
@@ -39,6 +40,7 @@ import nl.giejay.android.tv.immich.shared.prefs.SIMILAR_ASSETS_YEARS_BACK
 import nl.giejay.android.tv.immich.shared.util.Utils.pmap
 import okhttp3.MediaType.Companion.toMediaType
 import retrofit2.Retrofit
+import retrofit2.Response
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -339,6 +341,18 @@ class ApiClient(private val config: ApiClientConfig) {
 
     suspend fun getAsset(id: String): Either<String, Asset> {
         return executeAPICall(200) { service.getAsset(id) }
+    }
+
+    /** Fail closed if Trash is disabled or cannot be verified. */
+    suspend fun moveAssetToTrash(id: String): Either<String, Unit> {
+        val features = executeAPICall(200) { service.getServerFeatures() }
+            .getOrElse { return Either.Left(it) }
+        if (!features.trash) return Either.Left("Trash is disabled on this Immich server")
+        return executeAPICall(204) {
+            val response = service.moveAssetToTrash(MoveAssetToTrashRequest(id))
+            // A successful HTTP 204 intentionally has no body.
+            if (response.code() == 204) Response.success(Unit, response.raw()) else response
+        }
     }
 
     suspend fun updateFavorite(id: String, isFavorite: Boolean): Either<String, Asset> {

@@ -18,6 +18,7 @@ internal fun ControlsBarViews.wireFocusOrder(showSeekRow: Boolean) {
         detailsButton,
         favoriteButton,
         overlayButton,
+        trashButton,
     ).filter { it.visibility == View.VISIBLE }
 
     rowButtons.forEachIndexed { idx, btn ->
@@ -51,4 +52,10 @@ internal fun ControlsBarViews.showVideoControls(
     if (!isVideo && videoControls.any { it.hasFocus() }) focusFirstButton(isVideo = false, running)
     videoControls.forEach { it.visibility = if (isVideo) View.VISIBLE else View.GONE }
     if (!canOpenExternally) externalPlayerButton.visibility = View.GONE
+}
+
+/** Preserve D-pad focus on the bin between consecutive clips. */
+internal fun ControlsBarViews.showTrashButton(visible: Boolean, running: SlideshowDirection?) {
+    if (!visible && trashButton.hasFocus()) focusFirstButton(isVideo = false, running)
+    trashButton.visibility = if (visible) View.VISIBLE else View.GONE
 }

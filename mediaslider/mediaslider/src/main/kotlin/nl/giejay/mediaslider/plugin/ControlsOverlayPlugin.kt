@@ -313,6 +313,13 @@ class ControlsOverlayPlugin(
             hideControls()
             callbacks.onOpenOverlay()
         }
+        v.trashButton.setOnClickListener {
+            val item = currentItem ?: return@setOnClickListener
+            if (callbacks.allowTrashVideo && item.type == SliderItemType.VIDEO) {
+                callbacks.onTrashVideo(item.mainItem.id)
+                rescheduleAutoHide()
+            }
+        }
         v.seekBar.setOnSeekBarChangeListener(seekBarListener())
     }
 
@@ -359,6 +366,7 @@ class ControlsOverlayPlugin(
         v.detailsButton.visibility = if (callbacks.allowDetails) View.VISIBLE else View.GONE
         v.favoriteButton.visibility = if (callbacks.allowFavorite && !hasSecondary) View.VISIBLE else View.GONE
         v.overlayButton.visibility = if (callbacks.allowOverlayEditor) View.VISIBLE else View.GONE
+        v.showTrashButton(callbacks.allowTrashVideo && isVideoItem, currentController?.runningDirection)
         syncPlayPauseIcon()
         syncFavoriteIcon(item?.mainItem?.isFavorite == true)
         v.wireFocusOrder(showSeekRow = isVideoItem)

@@ -39,7 +39,7 @@ cleanup() {
 trap cleanup EXIT
 
 status=0
-npm run test:android -- --skip-static --slots 1 --feature live_video || status=$?
+npm run test:android -- --skip-static --slots 1 --feature "${1:-live_video}" || status=$?
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.
     # Preserve app assertion failures instead of masking them with a retry.

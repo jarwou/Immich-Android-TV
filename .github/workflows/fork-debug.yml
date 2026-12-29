@@ -2,7 +2,7 @@ name: Fork debug APK
 
 on:
   push:
-    branches: [feature/live-hls-playback]
+    branches: [feature/live-hls-playback, feature/trash-video]
   workflow_dispatch:
 
 permissions:

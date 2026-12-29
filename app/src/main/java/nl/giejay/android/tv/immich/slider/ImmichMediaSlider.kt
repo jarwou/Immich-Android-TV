@@ -21,6 +21,8 @@ import androidx.navigation.fragment.findNavController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import nl.giejay.android.tv.immich.R
+import nl.giejay.android.tv.immich.api.ApiClient
+import nl.giejay.android.tv.immich.api.ApiClientConfig
 import nl.giejay.android.tv.immich.home.HomeSection
 import nl.giejay.android.tv.immich.home.PENDING_FOLDER_PATH_KEY
 import nl.giejay.android.tv.immich.home.PENDING_HOME_SECTION_KEY
@@ -37,6 +39,7 @@ import nl.giejay.android.tv.immich.ui.theme.ImmichTvTheme
 import nl.giejay.android.tv.immich.ui.theme.ThemeRegistry
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.model.MetaDataType
+import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.plugin.ControlsOverlayCallbacks
 import nl.giejay.mediaslider.plugin.ControlsOverlayPlugin
 import nl.giejay.mediaslider.plugin.SliderKeyEventPlugin
@@ -50,6 +53,7 @@ import timber.log.Timber
 import javax.inject.Inject
 
 private const val DETAILS_SHEET_ELEVATION_DP = 32f
+internal const val TRASHED_CLIP_KEY = "trashed_clip"
 
 @AndroidEntryPoint
 class ImmichMediaSlider : MediaSliderFragment() {
@@ -59,6 +63,7 @@ class ImmichMediaSlider : MediaSliderFragment() {
 
     private val favoriteService = FavoriteService()
     private val detailsViewModel: PhotoDetailsViewModel by viewModels()
+    private var trashPending = false
     private var savedSlideIndex: Int? = null
     private var savedDirection: SlideshowDirection? = null
 
@@ -149,6 +154,8 @@ class ImmichMediaSlider : MediaSliderFragment() {
         val controlsPlugin = ControlsOverlayPlugin(
             ControlsOverlayCallbacks(
                 allowFavorite = bundle.allowFavorite,
+                allowTrashVideo = bundle.allowFavorite,
+                onTrashVideo = { assetId -> trashClip(slider, assetId) },
                 showProgressBar = !bundle.timelineView && appPreferences.get(SLIDER_SHOW_PROGRESS_BAR),
                 onIntervalChanged = { seconds -> appPreferences.save(SLIDER_INTERVAL, seconds) },
                 onOpenDetails = { openDetailsSheet(slider) },
@@ -179,6 +186,31 @@ class ImmichMediaSlider : MediaSliderFragment() {
         config.controllerPlugins = listOfNotNull(timelinePlugin, controlsPlugin) + enabledPlugins.controllerPlugins
         config.keyEventPlugins = listOfNotNull(detailsKeyGuard, controlsPlugin, timelinePlugin) +
             enabledPlugins.keyEventPlugins
+    }
+
+    private fun trashClip(slider: MediaSliderView, assetId: String) {
+        val item = sliderViewModel.configuration?.items?.getOrNull(slider.currentSlideIndex())
+        if (trashPending || item?.type != SliderItemType.VIDEO || item.mainItem.id != assetId) return
+        trashPending = true
+        if (slider.isSlideshowPlaying()) slider.toggleSlideshow(false)
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val client = ApiClient.getClient(ApiClientConfig.fromPrefs())
+                client.moveAssetToTrash(assetId).fold(
+                    ifLeft = { error ->
+                        Timber.w("Move to Trash failed: %s", error)
+                        context?.let { Toast.makeText(it, R.string.trash_clip_failed, Toast.LENGTH_LONG).show() }
+                    },
+                    ifRight = {
+                        context?.let { Toast.makeText(it, R.string.trash_clip_success, Toast.LENGTH_SHORT).show() }
+                        findNavController().previousBackStackEntry?.savedStateHandle?.set(TRASHED_CLIP_KEY, true)
+                        if (!slider.removeTrashedVideo(assetId)) findNavController().popBackStack()
+                    },
+                )
+            } finally {
+                trashPending = false
+            }
+        }
     }
 
     private fun openDetailsSheet(slider: MediaSliderView) {

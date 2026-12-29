@@ -30,6 +30,19 @@ export async function seedVideoAlbum(
   return { id: album.id, name: album.albumName, assetIds: [id] }
 }
 
+/** Two distinct, synthetic clips, both served unchanged. */
+export async function seedTrashVideoAlbum(
+  albumName: string,
+  apiKey: string,
+  baseUrl = immichUrl(),
+): Promise<SeededAlbum> {
+  const first = await uploadVideo(SHORT_LANDSCAPE, new Date(), false, apiKey, baseUrl)
+  const second = await uploadVideo(VERTICAL_H264, new Date(Date.now() - 60_000), false, apiKey, baseUrl)
+  const assetIds = [first, second]
+  const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds }, apiKey)
+  return { id: album.id, name: album.albumName, assetIds }
+}
+
 /** Seeds an album that shows a photo, a video and another photo, in that order. */
 export async function seedVideoBetweenPhotos(
   albumName: string,

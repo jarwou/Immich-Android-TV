@@ -13,9 +13,12 @@ import nl.giejay.android.tv.immich.api.model.SearchResponse
 import nl.giejay.android.tv.immich.api.model.TimeBucketAssetsResponse
 import nl.giejay.android.tv.immich.api.model.TimeBucketSummary
 import nl.giejay.android.tv.immich.api.model.UpdateAssetRequest
+import nl.giejay.android.tv.immich.api.model.MoveAssetToTrashRequest
+import nl.giejay.android.tv.immich.api.model.TrashFeature
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.PUT
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -23,6 +26,12 @@ import retrofit2.http.Query
 
 
 interface ApiService {
+    @GET("server/features")
+    suspend fun getServerFeatures(): Response<TrashFeature>
+
+    @HTTP(method = "DELETE", path = "assets", hasBody = true)
+    suspend fun moveAssetToTrash(@Body request: MoveAssetToTrashRequest): Response<Unit>
+
     @POST("search/metadata")
     suspend fun listAssets(@Body searchRequest: SearchRequest): Response<SearchResponse>
 

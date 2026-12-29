@@ -666,4 +666,6 @@
     <string name="details_more_of_person">More of %1$s</string>
     <string name="details_loading">Loading photo details…</string>
     <string name="details_error">Could not load photo details</string>
+    <string name="trash_clip_success">Moved to Trash</string>
+    <string name="trash_clip_failed">Could not move clip to Trash. Check server Trash and API key permissions.</string>
 </resources>
