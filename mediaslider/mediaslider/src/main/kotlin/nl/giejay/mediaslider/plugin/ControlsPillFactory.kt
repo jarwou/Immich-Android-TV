@@ -34,6 +34,9 @@ private val NEXT = PillButtonSpec(
 private val PLAY_PAUSE = PillButtonSpec(
     R.id.slider_ctrl_play_pause, R.drawable.ic_slider_play, "slider_ctrl_play_pause", R.string.media_play,
 )
+private val SPEED = PillButtonSpec(
+    R.id.slider_ctrl_speed, R.drawable.ic_slider_speed, "slider_ctrl_speed", R.string.slider_controls_speed,
+)
 private val MUTE = PillButtonSpec(
     R.id.slider_ctrl_mute, R.drawable.ic_slider_unmute, "slider_ctrl_mute", R.string.media_mute,
 )
@@ -71,6 +74,8 @@ internal class ControlsBarViews(
     val slideshowGroup: SlideshowGroup,
     val playPauseButton: LinearLayout,
     val playPauseIcon: ImageView,
+    val speedButton: LinearLayout,
+    val speedLabel: TextView,
     val muteButton: LinearLayout,
     val muteIcon: ImageView,
     val externalPlayerButton: LinearLayout,
@@ -116,10 +121,7 @@ internal object ControlsPillFactory {
         val slideshowGroup = SlideshowGroup(context, style, buttons)
         pillBar.addView(slideshowGroup.root)
         addDivider(context, pillBar)
-        val playPause = pillBar.addButton(buttons.labeledButton(PLAY_PAUSE, R.string.slider_controls_video))
-        val mute = pillBar.addButton(buttons.iconButton(MUTE))
-        val external = pillBar.addButton(buttons.iconButton(EXTERNAL))
-        val videoDivider = addDivider(context, pillBar)
+        val video = buildVideoButtons(context, pillBar, buttons)
         val interval = pillBar.addButton(buttons.labeledButton(INTERVAL))
         val shuffle = pillBar.addButton(buttons.labeledButton(SHUFFLE))
         val details = pillBar.addButton(buttons.labeledButton(DETAILS))
@@ -138,12 +140,14 @@ internal object ControlsPillFactory {
             previousButton = previous.view,
             nextButton = next.view,
             slideshowGroup = slideshowGroup,
-            playPauseButton = playPause.view,
-            playPauseIcon = playPause.icon,
-            muteButton = mute.view,
-            muteIcon = mute.icon,
-            externalPlayerButton = external.view,
-            videoDivider = videoDivider,
+            playPauseButton = video.playPause.view,
+            playPauseIcon = video.playPause.icon,
+            speedButton = video.speed.view,
+            speedLabel = checkNotNull(video.speed.label),
+            muteButton = video.mute.view,
+            muteIcon = video.mute.icon,
+            externalPlayerButton = video.external.view,
+            videoDivider = video.divider,
             intervalButton = interval.view,
             intervalLabel = checkNotNull(interval.label),
             shuffleButton = shuffle.view,
@@ -156,6 +160,26 @@ internal object ControlsPillFactory {
             progressFill = fill,
         )
     }
+
+    private fun buildVideoButtons(
+        context: Context,
+        pillBar: LinearLayout,
+        buttons: PillButtonFactory,
+    ): VideoButtons {
+        val playPause = pillBar.addButton(buttons.labeledButton(PLAY_PAUSE, R.string.slider_controls_video))
+        val speed = pillBar.addButton(buttons.labeledButton(SPEED, R.string.slider_speed_normal))
+        val mute = pillBar.addButton(buttons.iconButton(MUTE))
+        val external = pillBar.addButton(buttons.iconButton(EXTERNAL))
+        return VideoButtons(playPause, speed, mute, external, addDivider(context, pillBar))
+    }
+
+    private data class VideoButtons(
+        val playPause: PillButton,
+        val speed: PillButton,
+        val mute: PillButton,
+        val external: PillButton,
+        val divider: View,
+    )
 
     private fun buildProgressTrack(context: Context): Pair<FrameLayout, View> {
         val fill = View(context)
@@ -193,6 +217,7 @@ internal object ControlsPillFactory {
             views.previousButton,
             views.nextButton,
             views.playPauseButton,
+            views.speedButton,
             views.muteButton,
             views.externalPlayerButton,
             views.intervalButton,
@@ -228,11 +253,12 @@ internal object ControlsPillFactory {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = context.dp(LABEL_GAP_DP) }
         }
-        val posText = barText(context, style, "0:00")
-        val durText = barText(context, style, "0:00")
+        val posText = barText(context, style, "0:00.0").apply { id = R.id.slider_video_position }
+        val durText = barText(context, style, "0:00.0").apply { id = R.id.slider_video_duration }
         val seekBar = SeekBar(context).apply {
             id = R.id.slider_ctrl_seekbar
             max = DEFAULT_SEEK_MAX
+            keyProgressIncrement = 1
             isFocusable = true
             isFocusableInTouchMode = false
             progressTintList = ColorStateList.valueOf(style.accentColor)

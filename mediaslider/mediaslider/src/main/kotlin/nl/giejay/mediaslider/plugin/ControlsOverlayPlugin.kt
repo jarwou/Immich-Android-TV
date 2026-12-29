@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.SeekBar
 import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.zeuskartik.mediaslider.R
@@ -22,15 +21,11 @@ import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.overlay.SliderStyle
 import nl.giejay.mediaslider.view.MediaSliderController
 import nl.giejay.mediaslider.view.SlideshowDirection
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 private const val BAR_BOTTOM_MARGIN_DP = 22
 private const val PROGRESS_HEIGHT_DP = 3
 private const val BAR_ELEVATION_DP = 24f
 private const val VIDEO_PROGRESS_POLL_MS = 500L
-private const val SECONDS_PER_MINUTE = 60L
-private const val MILLIS_PER_SECOND = 1_000L
 
 /**
  * Floating glass Bento slideshow controls bar + slim bottom slide progress bar (ADR 0002).
@@ -50,11 +45,15 @@ class ControlsOverlayPlugin(
     private var currentIndex: Int = 0
     private var isVideoItem: Boolean = false
     private var isShuffleActive: Boolean = false
-    private var isSeeking: Boolean = false
     private var consumedBackDown: Boolean = false
 
     private var handler: Handler? = null
     private var autoHide: ControlsAutoHide? = null
+    private val videoReviewControls = VideoReviewControls(
+        currentPlayer = { currentController?.currentPlayer },
+        onScrubStart = { autoHide?.cancel() },
+        onInteraction = ::rescheduleAutoHide,
+    )
     private val videoPollRunnable = object : Runnable {
         override fun run() {
             updateVideoProgress()
@@ -318,34 +317,13 @@ class ControlsOverlayPlugin(
                 ?.let { callbacks.onTrashVideo(it.mainItem.id) }
             rescheduleAutoHide()
         }
-        v.seekBar.setOnSeekBarChangeListener(seekBarListener())
+        videoReviewControls.bind(v)
     }
 
     private fun onSlideshowButton(direction: SlideshowDirection) {
         currentController?.startTurnOrStopSlideshow(direction)
         rescheduleAutoHide()
     }
-
-    private fun seekBarListener(): SeekBar.OnSeekBarChangeListener =
-        object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(seekBar: SeekBar) {
-                isSeeking = true
-                autoHide?.cancel()
-            }
-
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    currentController?.currentPlayer?.seekTo(progress.toLong() * MILLIS_PER_SECOND)
-                }
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                isSeeking = false
-                updateVideoProgress()
-                startVideoPolling()
-                rescheduleAutoHide()
-            }
-        }
 
     private fun syncBarState() {
         val v = views ?: return
@@ -420,28 +398,7 @@ class ControlsOverlayPlugin(
     }
 
     private fun updateVideoProgress() {
-        val v = views
-        val player = currentController?.currentPlayer
-        val duration = player?.contentDuration ?: 0L
-        if (v == null || player == null || duration <= 0L) return
-        val pos = player.currentPosition.coerceAtLeast(0L)
-        if (!isSeeking) {
-            val maxSec = (duration / MILLIS_PER_SECOND).toInt().coerceAtLeast(1)
-            if (v.seekBar.max != maxSec) v.seekBar.max = maxSec
-            v.seekBar.progress = (pos / MILLIS_PER_SECOND).toInt()
-        }
-        v.positionText.text = formatDuration(pos)
-        v.durationText.text = formatDuration(duration)
-    }
-
-    private fun formatDuration(ms: Long): String {
-        val totalSec = TimeUnit.MILLISECONDS.toSeconds(ms.coerceAtLeast(0L))
-        return String.format(
-            Locale.getDefault(),
-            "%d:%02d",
-            totalSec / SECONDS_PER_MINUTE,
-            totalSec % SECONDS_PER_MINUTE,
-        )
+        views?.let(videoReviewControls::update)
     }
 
     private fun openInExternalPlayer(context: Context) {

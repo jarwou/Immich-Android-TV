@@ -11,6 +11,7 @@ internal fun ControlsBarViews.wireFocusOrder(showSeekRow: Boolean) {
         slideshowGroup.backwardButton,
         slideshowGroup.forwardButton,
         playPauseButton,
+        speedButton,
         muteButton,
         externalPlayerButton,
         intervalButton,
@@ -47,7 +48,9 @@ internal fun ControlsBarViews.showVideoControls(
     canOpenExternally: Boolean,
     running: SlideshowDirection?,
 ) {
-    val videoControls = listOf(videoProgressRow, playPauseButton, muteButton, externalPlayerButton, videoDivider)
+    val videoControls = listOf(
+        videoProgressRow, playPauseButton, speedButton, muteButton, externalPlayerButton, videoDivider,
+    )
     // Hiding the focused button would leave the remote without a focus.
     if (!isVideo && videoControls.any { it.hasFocus() }) focusFirstButton(isVideo = false, running)
     videoControls.forEach { it.visibility = if (isVideo) View.VISIBLE else View.GONE }

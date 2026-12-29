@@ -48,4 +48,9 @@
     <string name="authentication_url" translatable="false">authentication_url</string>
     <string name="host_name" translatable="false">host_name</string>
     <string name="slider_controls_trash">Move to Trash</string>
+    <string name="slider_controls_speed">Playback speed</string>
+    <string name="slider_speed_normal" translatable="false">1×</string>
+    <string name="slider_speed_half" translatable="false">0.5×</string>
+    <string name="slider_speed_quarter" translatable="false">0.25×</string>
+    <string name="slider_speed_description">Playback speed: %1$s</string>
 </resources>
