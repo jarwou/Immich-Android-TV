@@ -1,0 +1,52 @@
+package nl.giejay.mediaslider.view
+
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import nl.giejay.mediaslider.config.PlaybackConfig
+import nl.giejay.mediaslider.model.SliderItem
+import timber.log.Timber
+
+/** Owns the live stream selection and one-time fallback for a single video view. */
+internal class VideoPlaybackSource {
+    private var liveVideoFailed = false
+    private var directPlaybackFallback: (() -> Unit)? = null
+
+    @OptIn(UnstableApi::class)
+    fun prepare(
+        item: SliderItem,
+        config: PlaybackConfig,
+        factory: DefaultHttpDataSource.Factory,
+        player: ExoPlayer,
+    ) {
+        val directUrl = item.url ?: return
+        val liveUrl = item.liveVideoUrl
+        clear()
+        if (config.preferLiveVideo && !liveVideoFailed && liveUrl != null) {
+            directPlaybackFallback = {
+                // Keep the current position when a live stream fails during playback.
+                val position = player.currentPosition.coerceAtLeast(0L)
+                MediaSliderView.prepareMedia(directUrl, player, factory)
+                player.seekTo(position)
+            }
+            Timber.d("Preparing live video stream")
+            MediaSliderView.prepareMedia(liveUrl, player, factory, liveVideo = true)
+        } else {
+            MediaSliderView.prepareMedia(directUrl, player, factory)
+        }
+    }
+
+    fun tryFallback(): Boolean {
+        val fallback = directPlaybackFallback ?: return false
+        clear()
+        liveVideoFailed = true
+        Timber.w("Live video stream failed; falling back to normal playback")
+        fallback()
+        return true
+    }
+
+    fun clear() {
+        directPlaybackFallback = null
+    }
+}

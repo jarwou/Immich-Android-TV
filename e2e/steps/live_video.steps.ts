@@ -37,7 +37,7 @@ When('I clear live video playback logs', () => {
 })
 
 Then(/^live video playback (fell back|did not fall back) to normal playback$/, (expected: string) => {
-  const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'ExoPlayerView:D')
+  const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
   if (!logs.includes('Preparing live video stream')) {
     throw new Error('The player did not try an HLS stream')
   }

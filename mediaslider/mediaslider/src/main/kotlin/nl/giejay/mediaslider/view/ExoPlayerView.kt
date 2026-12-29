@@ -12,7 +12,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -20,8 +19,6 @@ import com.bumptech.glide.Glide
 import com.zeuskartik.mediaslider.R
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
-import nl.giejay.mediaslider.model.SliderItem
-import timber.log.Timber
 
 /**
  * Fullscreen video surface + ExoPlayer. Transport controls live in [MediaSliderView]'s
@@ -47,8 +44,7 @@ class ExoPlayerView(
     private var player: ExoPlayer? = null
 
     private var playerView: PlayerView? = null
-    private var liveVideoFailed = false
-    private var directPlaybackFallback: (() -> Unit)? = null
+    internal val videoPlayback = VideoPlaybackSource()
 
     /** What the video is drawn on, or null while only the unread stream can tell. */
     var videoSurface: VideoSurface? = null
@@ -106,14 +102,7 @@ class ExoPlayerView(
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                val fallback = directPlaybackFallback
-                if (fallback != null) {
-                    directPlaybackFallback = null
-                    liveVideoFailed = true
-                    Timber.w("Live video stream failed; falling back to normal playback")
-                    fallback()
-                    return
-                }
+                if (videoPlayback.tryFallback()) return
                 // if not handled, let listener handle it
                 val currentPlayer = player ?: return
                 if (!onPlayerError(currentPlayer, error)) {
@@ -121,30 +110,6 @@ class ExoPlayerView(
                 }
             }
         })
-    }
-
-    @OptIn(UnstableApi::class)
-    fun prepareVideo(
-        item: SliderItem,
-        preferLiveVideo: Boolean,
-        factory: DefaultHttpDataSource.Factory,
-    ) {
-        val currentPlayer = player ?: return
-        val directUrl = item.url ?: return
-        val liveUrl = item.liveVideoUrl
-        directPlaybackFallback = null
-        if (preferLiveVideo && !liveVideoFailed && liveUrl != null) {
-            directPlaybackFallback = {
-                // Keep the current position when a live stream fails during playback.
-                val position = currentPlayer.currentPosition.coerceAtLeast(0L)
-                MediaSliderView.prepareMedia(directUrl, currentPlayer, factory)
-                currentPlayer.seekTo(position)
-            }
-            Timber.d("Preparing live video stream")
-            MediaSliderView.prepareMedia(liveUrl, currentPlayer, factory, liveVideo = true)
-        } else {
-            MediaSliderView.prepareMedia(directUrl, currentPlayer, factory)
-        }
     }
 
     private fun showOn(surface: VideoSurface, config: MediaSliderConfiguration) {
@@ -201,7 +166,7 @@ class ExoPlayerView(
 
     fun releasePlayer() {
         clearPoster()
-        directPlaybackFallback = null
+        videoPlayback.clear()
         player?.release()
         player = null
     }
