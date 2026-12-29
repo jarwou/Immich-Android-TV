@@ -1,6 +1,7 @@
 package nl.giejay.mediaslider.plugin
 
 import android.widget.SeekBar
+import android.widget.TextView
 import androidx.media3.exoplayer.ExoPlayer
 import com.zeuskartik.mediaslider.R
 import timber.log.Timber
@@ -34,10 +35,13 @@ internal class VideoReviewControls(
             VideoReviewSpeed.HALF -> R.string.slider_speed_half
             VideoReviewSpeed.QUARTER -> R.string.slider_speed_quarter
         }
-        views.speedLabel.setText(label)
-        views.speedButton.contentDescription = views.speedButton.context.getString(
+        views.speedLabel.setReviewText(views.speedLabel.context.getString(label))
+        val speedDescription = views.speedButton.context.getString(
             R.string.slider_speed_description, views.speedLabel.text,
         )
+        if (views.speedButton.contentDescription != speedDescription) {
+            views.speedButton.contentDescription = speedDescription
+        }
         val duration = player.contentDuration
         if (duration <= 0L) return
         val position = player.currentPosition.coerceIn(0L, duration)
@@ -46,10 +50,16 @@ internal class VideoReviewControls(
             if (views.seekBar.max != max) views.seekBar.max = max
             // Android's default key increment is a percentage of the entire duration.
             views.seekBar.keyProgressIncrement = 1
-            views.seekBar.progress = if (position == duration) max else videoSeekTick(position)
+            val progress = if (position == duration) max else videoSeekTick(position)
+            if (views.seekBar.progress != progress) views.seekBar.progress = progress
         }
-        views.positionText.text = formatReviewTime(position)
-        views.durationText.text = formatReviewTime(duration)
+        views.positionText.setReviewText(formatReviewTime(position))
+        views.durationText.setReviewText(formatReviewTime(duration))
+    }
+
+    // Avoid unnecessary layout and accessibility updates on every poll (especially while paused).
+    private fun TextView.setReviewText(value: String) {
+        if (text.toString() != value) text = value
     }
 
     private fun seekListener(views: ControlsBarViews): SeekBar.OnSeekBarChangeListener =
