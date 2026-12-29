@@ -52,14 +52,14 @@ async function uploadVideo(
   apiKey: string,
   baseUrl: string,
 ): Promise<string> {
-  const original = readFileSync(path.join(FIXTURES_DIR, fixture))
+  const original = readFileSync(path.resolve(FIXTURES_DIR, fixture))
   const timestamp = takenAt.toISOString()
   const form = new FormData()
   form.append('deviceAssetId', `e2e-video-${Date.now()}`)
   form.append('deviceId', 'e2e-device')
   form.append('fileCreatedAt', timestamp)
   form.append('fileModifiedAt', timestamp)
-  form.append('assetData', new Blob([original], { type: 'video/mp4' }), fixture)
+  form.append('assetData', new Blob([original], { type: 'video/mp4' }), path.basename(fixture))
   const { id } = await api<{ id: string }>(baseUrl, 'POST', '/assets', form, apiKey)
   await waitForVideoProcessing(baseUrl, apiKey, id, original, expectTranscode)
   return id
