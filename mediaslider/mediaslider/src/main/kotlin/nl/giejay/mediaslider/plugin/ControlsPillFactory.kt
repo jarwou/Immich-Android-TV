@@ -56,7 +56,8 @@ private val FAVORITE = PillButtonSpec(
     R.id.slider_ctrl_favorite, R.drawable.ic_favorite_border, "slider_ctrl_favorite", R.string.favorite,
 )
 private val ALBUM_REVIEW = PillButtonSpec(
-    R.id.slider_ctrl_album_review, R.drawable.ic_slider_album_add, "slider_ctrl_album_review", R.string.slider_controls_album_review,
+    R.id.slider_ctrl_album_review, R.drawable.ic_slider_album_add,
+    "slider_ctrl_album_review", R.string.slider_controls_album_review,
 )
 private val TRASH = PillButtonSpec(
     R.id.slider_ctrl_trash, R.drawable.ic_slider_trash, "slider_ctrl_trash", R.string.slider_controls_trash,
@@ -131,10 +132,8 @@ internal object ControlsPillFactory {
         val details = pillBar.addButton(buttons.labeledButton(DETAILS))
         val favorite = pillBar.addButton(buttons.iconButton(FAVORITE))
         val overlay = pillBar.addButton(buttons.labeledButton(OVERLAY))
-        val albumReview = pillBar.addButton(buttons.iconButton(ALBUM_REVIEW))
-        albumReview.view.visibility = View.GONE
-        val trash = pillBar.addButton(buttons.iconButton(TRASH))
-        trash.view.visibility = View.GONE
+        val albumReview = pillBar.addHiddenButton(buttons.iconButton(ALBUM_REVIEW))
+        val trash = pillBar.addHiddenButton(buttons.iconButton(TRASH))
 
         return ControlsBarViews(
             rootContainer = root,
@@ -214,6 +213,9 @@ internal object ControlsPillFactory {
         addView(button.view)
         return button
     }
+
+    private fun LinearLayout.addHiddenButton(button: PillButton): PillButton =
+        addButton(button).also { it.view.visibility = View.GONE }
 
     fun applyStyle(views: ControlsBarViews, style: SliderStyle, isShuffleActive: Boolean, isFavorite: Boolean) {
         views.glassPillBar.background = glassBackground(views.glassPillBar.context, style)

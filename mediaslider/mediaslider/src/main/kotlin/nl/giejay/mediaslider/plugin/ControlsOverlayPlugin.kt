@@ -319,6 +319,11 @@ class ControlsOverlayPlugin(
             hideControls()
             callbacks.onOpenOverlay()
         }
+        wireReviewActions(v)
+        videoReviewControls.bind(v, allowSeekBarPlayPause = callbacks.openOnCenterKey)
+    }
+
+    private fun wireReviewActions(v: ControlsBarViews) {
         v.albumReviewButton.setOnClickListener {
             currentItem?.takeIf { callbacks.allowAlbumReview && isVideoItem }?.let {
                 hideControls()
@@ -330,7 +335,6 @@ class ControlsOverlayPlugin(
                 ?.let { callbacks.onTrashVideo(it.mainItem.id) }
             rescheduleAutoHide()
         }
-        videoReviewControls.bind(v, allowSeekBarPlayPause = callbacks.openOnCenterKey)
     }
 
     private fun onSlideshowButton(direction: SlideshowDirection) {
