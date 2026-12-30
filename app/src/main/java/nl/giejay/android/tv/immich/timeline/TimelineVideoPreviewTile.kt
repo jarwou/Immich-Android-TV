@@ -87,8 +87,9 @@ internal fun TimelineVideoPreviewTile(
         ApiUtil.getThumbnailUrl(hostName, asset.id, "thumbnail", loadEdited)
     }
 
+    val previewEligible = previewActive && isFocused && isStarted
     Box(modifier = modifier) {
-        if (previewActive && isFocused && isStarted && !LocalInspectionMode.current && hostName.isNotBlank()) {
+        if (previewEligible && !LocalInspectionMode.current && hostName.isNotBlank()) {
             val videoUrl = remember(hostName, asset.id, forceOriginalVideo) {
                 val path = if (forceOriginalVideo) "original" else "video/playback"
                 "${hostName.lowercase().trimEnd('/')}/api/assets/${asset.id}/$path"
@@ -111,7 +112,7 @@ internal fun TimelineVideoPreviewTile(
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(if (firstFrameRendered && isFocused && isStarted) 0f else 1f),
+                .alpha(if (firstFrameRendered && previewEligible) 0f else 1f),
             decodeSize = decodeSize,
         )
         if (totalSeconds > 0L) {
