@@ -359,6 +359,27 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     protected fun currentItem(): SliderItemViewHolder = config.items[mPager.currentItem]
     protected fun currentItemType(): SliderItemType = currentItem().type
 
+    /** Suspend the active clip while choosing a review destination. */
+    fun pauseVideoForReview(): Boolean {
+        val player = controller.currentPlayer ?: return false
+        val wasPlaying = player.playWhenReady
+        player.pause()
+        return wasPlaying
+    }
+
+    /** Resume only after the review overlay is dismissed without assigning the clip. */
+    fun resumeVideoAfterReview() {
+        controller.currentPlayer?.play()
+    }
+
+    /** Advance only within the loaded review list, never wrap to its first clip. */
+    fun advanceAfterReview(assetId: String): Boolean {
+        val index = mPager.currentItem
+        if (config.items.getOrNull(index)?.mainItem?.id != assetId || index >= config.items.lastIndex) return false
+        controller.skipToNextAndRestartTimer()
+        return true
+    }
+
     fun currentSlideIndex(): Int = mPager.currentItem
 
     fun isSlideshowPlaying(): Boolean = controller.slideShowPlaying
@@ -369,10 +390,11 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     fun isControllerVisible(): Boolean = controller.isControllerVisible
 
     fun setExternalOverlayActive(active: Boolean) {
+        val wasActive = !mPager.isFocusable
         mPager.isFocusable = !active
         mPager.isFocusableInTouchMode = !active
         mPager.descendantFocusability = if (active) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        if (!active) controller.restorePagerFocus()
+        if (!active && wasActive) controller.restorePagerFocus()
     }
 
     fun shuffleItems() {

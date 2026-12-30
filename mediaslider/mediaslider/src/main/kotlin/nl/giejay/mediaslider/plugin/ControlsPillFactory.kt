@@ -55,6 +55,9 @@ private val DETAILS = PillButtonSpec(
 private val FAVORITE = PillButtonSpec(
     R.id.slider_ctrl_favorite, R.drawable.ic_favorite_border, "slider_ctrl_favorite", R.string.favorite,
 )
+private val ALBUM_REVIEW = PillButtonSpec(
+    R.id.slider_ctrl_album_review, R.drawable.ic_slider_album_add, "slider_ctrl_album_review", R.string.slider_controls_album_review,
+)
 private val TRASH = PillButtonSpec(
     R.id.slider_ctrl_trash, R.drawable.ic_slider_trash, "slider_ctrl_trash", R.string.slider_controls_trash,
 )
@@ -88,6 +91,7 @@ internal class ControlsBarViews(
     val favoriteIcon: ImageView,
     val overlayButton: LinearLayout,
     val trashButton: LinearLayout,
+    val albumReviewButton: LinearLayout,
     val progressTrack: FrameLayout,
     val progressFill: View,
 )
@@ -127,6 +131,8 @@ internal object ControlsPillFactory {
         val details = pillBar.addButton(buttons.labeledButton(DETAILS))
         val favorite = pillBar.addButton(buttons.iconButton(FAVORITE))
         val overlay = pillBar.addButton(buttons.labeledButton(OVERLAY))
+        val albumReview = pillBar.addButton(buttons.iconButton(ALBUM_REVIEW))
+        albumReview.view.visibility = View.GONE
         val trash = pillBar.addButton(buttons.iconButton(TRASH))
         trash.view.visibility = View.GONE
 
@@ -156,6 +162,7 @@ internal object ControlsPillFactory {
             favoriteIcon = favorite.icon,
             overlayButton = overlay.view,
             trashButton = trash.view,
+            albumReviewButton = albumReview.view,
             progressTrack = track,
             progressFill = fill,
         )
@@ -224,6 +231,7 @@ internal object ControlsPillFactory {
             views.detailsButton,
             views.overlayButton,
             views.trashButton,
+            views.albumReviewButton,
         ).forEach { it.background = pillDrawable(it.context, style) }
 
         views.shuffleButton.background = pillDrawable(views.shuffleButton.context, style, isShuffleActive)

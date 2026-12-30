@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import nl.giejay.android.tv.immich.api.model.Album
+import nl.giejay.android.tv.immich.api.model.AlbumAssetRequest
 import nl.giejay.android.tv.immich.api.model.Asset
 import nl.giejay.android.tv.immich.api.model.AssetResponse
 import nl.giejay.android.tv.immich.api.model.MapMarker
@@ -159,6 +160,20 @@ class ApiClient(private val config: ApiClientConfig) {
 
     suspend fun listAlbums(assetId: Option<String> = None): Either<String, List<Album>> {
         return executeAPICall(200) { service.listAlbums(assetId.getOrNull()) }
+    }
+
+    /** Add a reference to the existing asset. A duplicate is already in the requested album. */
+    suspend fun addAssetToAlbum(albumId: String, assetId: String): Either<String, Unit> {
+        return executeAPICall(200) {
+            service.addAssetsToAlbum(albumId, AlbumAssetRequest(listOf(assetId)))
+        }.fold(
+            ifLeft = { Either.Left(it) },
+            ifRight = { results ->
+                val result = results.singleOrNull { it.id == assetId }
+                if (result?.success == true || result?.error == "duplicate") Either.Right(Unit)
+                else Either.Left(result?.errorMessage ?: result?.error ?: "Unknown album update result")
+            },
+        )
     }
 
     suspend fun getAlbum(albumId: String): Either<String, Album> {

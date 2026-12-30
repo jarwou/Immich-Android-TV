@@ -14,6 +14,7 @@
     <item name="slider_ctrl_favorite" type="id" />
     <item name="slider_ctrl_overlay" type="id" />
     <item name="slider_ctrl_trash" type="id" />
+    <item name="slider_ctrl_album_review" type="id" />
     <item name="slider_ctrl_seekbar" type="id" />
     <item name="slider_ctrl_speed" type="id" />
     <item name="slider_video_position" type="id" />

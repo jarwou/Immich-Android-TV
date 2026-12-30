@@ -53,4 +53,5 @@
     <string name="slider_speed_half" translatable="false">0.5×</string>
     <string name="slider_speed_quarter" translatable="false">0.25×</string>
     <string name="slider_speed_description">Playback speed: %1$s</string>
+    <string name="slider_controls_album_review">Add to album</string>
 </resources>

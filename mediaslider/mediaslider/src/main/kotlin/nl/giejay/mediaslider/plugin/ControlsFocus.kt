@@ -19,6 +19,7 @@ internal fun ControlsBarViews.wireFocusOrder(showSeekRow: Boolean) {
         detailsButton,
         favoriteButton,
         overlayButton,
+        albumReviewButton,
         trashButton,
     ).filter { it.visibility == View.VISIBLE }
 
@@ -61,4 +62,10 @@ internal fun ControlsBarViews.showVideoControls(
 internal fun ControlsBarViews.showTrashButton(visible: Boolean, running: SlideshowDirection?) {
     if (!visible && trashButton.hasFocus()) focusFirstButton(isVideo = false, running)
     trashButton.visibility = if (visible) View.VISIBLE else View.GONE
+}
+
+/** Keep the add-to-album action available only on reviewable clips. */
+internal fun ControlsBarViews.showAlbumReviewButton(visible: Boolean, running: SlideshowDirection?) {
+    if (!visible && albumReviewButton.hasFocus()) focusFirstButton(isVideo = false, running)
+    albumReviewButton.visibility = if (visible) View.VISIBLE else View.GONE
 }

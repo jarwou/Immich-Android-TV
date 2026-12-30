@@ -1,12 +1,12 @@
-name: Fork playback review controls
+name: Fork album review workflow
 
 on:
   push:
-    branches: [feature/video-review-controls]
+    branches: [feature/album-review]
   workflow_dispatch:
 
 concurrency:
-  group: fork-review-controls-${{ github.ref }}
+  group: fork-album-review-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       - name: Upload optimised APK
         uses: actions/upload-artifact@v4
         with:
-          name: immich-tv-video-review-controls
+          name: immich-tv-album-review-experimental
           path: app/build/outputs/apk/optimizedTest/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: [sign_in, live_video, trash_video, video_review, settings_navigation, timeline]
+        feature: [sign_in, live_video, trash_video, video_review, settings_navigation, timeline, review_album]
     env:
       E2E_OPTIMIZED: '1'
       IMMICH_VERSION: v4.0.1
@@ -102,7 +102,7 @@ jobs:
       - name: Download the exact APK being tested
         uses: actions/download-artifact@v4
         with:
-          name: immich-tv-video-review-controls
+          name: immich-tv-album-review-experimental
           path: app/build/outputs/apk/optimizedTest
 
       - name: Install E2E dependencies and Appium driver

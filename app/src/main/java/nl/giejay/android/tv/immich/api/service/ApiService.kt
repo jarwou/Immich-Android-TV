@@ -1,6 +1,8 @@
 package nl.giejay.android.tv.immich.api.service
 
 import nl.giejay.android.tv.immich.api.model.Album
+import nl.giejay.android.tv.immich.api.model.AlbumAssetRequest
+import nl.giejay.android.tv.immich.api.model.AlbumAssetResult
 import nl.giejay.android.tv.immich.api.model.Asset
 import nl.giejay.android.tv.immich.api.model.MapMarker
 import nl.giejay.android.tv.immich.api.model.Memory
@@ -49,6 +51,12 @@ interface ApiService {
 
     @GET("albums/{id}")
     suspend fun getAlbum(@Path("id") id: String): Response<Album>
+
+    @PUT("albums/{id}/assets")
+    suspend fun addAssetsToAlbum(
+        @Path("id") albumId: String,
+        @Body request: AlbumAssetRequest,
+    ): Response<List<AlbumAssetResult>>
 
     @GET("assets/{id}")
     suspend fun getAsset(@Path("id") id: String): Response<Asset>

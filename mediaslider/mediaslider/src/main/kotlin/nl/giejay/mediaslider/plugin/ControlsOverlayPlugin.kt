@@ -253,6 +253,12 @@ class ControlsOverlayPlugin(
         rescheduleAutoHide()
     }
 
+    /** Return directly to the album action after a review operation. */
+    fun showAlbumReviewControls() {
+        showControls()
+        views?.albumReviewButton?.takeIf { it.visibility == View.VISIBLE }?.requestFocus()
+    }
+
     fun hideControls() {
         autoHide?.cancel()
         stopVideoPolling()
@@ -313,6 +319,12 @@ class ControlsOverlayPlugin(
             hideControls()
             callbacks.onOpenOverlay()
         }
+        v.albumReviewButton.setOnClickListener {
+            currentItem?.takeIf { callbacks.allowAlbumReview && isVideoItem }?.let {
+                hideControls()
+                callbacks.onAlbumReview(it.mainItem.id)
+            }
+        }
         v.trashButton.setOnClickListener {
             currentItem?.takeIf { callbacks.allowTrashVideo && isVideoItem }
                 ?.let { callbacks.onTrashVideo(it.mainItem.id) }
@@ -343,6 +355,7 @@ class ControlsOverlayPlugin(
         v.detailsButton.visibility = if (callbacks.allowDetails) View.VISIBLE else View.GONE
         v.favoriteButton.visibility = if (callbacks.allowFavorite && !hasSecondary) View.VISIBLE else View.GONE
         v.overlayButton.visibility = if (callbacks.allowOverlayEditor) View.VISIBLE else View.GONE
+        v.showAlbumReviewButton(callbacks.allowAlbumReview && isVideoItem, currentController?.runningDirection)
         v.showTrashButton(callbacks.allowTrashVideo && isVideoItem, currentController?.runningDirection)
         syncPlayPauseIcon()
         syncFavoriteIcon(item?.mainItem?.isFavorite == true)

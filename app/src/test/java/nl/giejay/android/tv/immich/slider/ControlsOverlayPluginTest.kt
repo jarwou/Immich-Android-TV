@@ -354,6 +354,31 @@ class ControlsOverlayPluginTest {
         verify(first).setPlaybackSpeed(1f)
     }
 
+    @Test
+    fun albumReviewOnlyOpensForEnabledVideosAndPassesTheirId() {
+        val selected = mutableListOf<String>()
+        val (reviewRoot, reviewController) = setupWithCallbacks(
+            ControlsOverlayCallbacks(allowAlbumReview = true, onAlbumReview = { selected += it }),
+            item = videoItem(),
+        )
+        dispatchKey(reviewController, KeyEvent.KEYCODE_DPAD_CENTER)
+        val button = reviewRoot.findViewById<View>(R.id.slider_ctrl_album_review)
+        assertThat(button.isShown).isTrue()
+        button.performClick()
+        assertThat(selected).containsExactly("video-1")
+        assertThat(reviewController.isControllerVisible).isFalse()
+
+        reviewController.configureController(
+            SliderItemViewHolder(SliderItem(
+                id = "image-1", url = "https://example.com/image.jpg", type = SliderItemType.IMAGE,
+                orientation = 0, metaData = emptyMap(), thumbnailUrl = null, isPanorama = false,
+            )),
+            0,
+        )
+        dispatchKey(reviewController, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertThat(button.visibility).isEqualTo(View.GONE)
+    }
+
     private fun mockPlayer(): ExoPlayer = mock<ExoPlayer>().also {
         whenever(it.playbackParameters).thenReturn(PlaybackParameters.DEFAULT)
     }
