@@ -66,9 +66,10 @@ class ReviewAlbumViewModel @Inject constructor(
 
     fun addToAlbum(albumId: String) {
         val current = _uiState.value
-        val assetId = current.assetId ?: return
         if (current.isLoading || current.isSaving || current.savedAlbumName != null) return
-        val album = current.albums.firstOrNull { it.id == albumId } ?: return
+        val assetId = current.assetId
+        val album = current.albums.firstOrNull { it.id == albumId }
+        if (assetId == null || album == null) return
         _uiState.update { it.copy(isSaving = true, error = null) }
         request = viewModelScope.launch {
             repository.addAsset(albumId, assetId).fold(

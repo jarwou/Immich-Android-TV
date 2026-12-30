@@ -71,8 +71,16 @@ internal fun ReviewAlbumSheet(
                 .clip(ImmichTheme.shapes.card).background(colors.surface).padding(spacing.md),
             verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            Text(stringResource(R.string.review_album_title), style = ImmichTheme.typography.title, color = colors.onSurface)
-            Text(stringResource(R.string.review_album_hint), style = ImmichTheme.typography.caption, color = colors.muted)
+            Text(
+                stringResource(R.string.review_album_title),
+                style = ImmichTheme.typography.title,
+                color = colors.onSurface,
+            )
+            Text(
+                stringResource(R.string.review_album_hint),
+                style = ImmichTheme.typography.caption,
+                color = colors.muted,
+            )
             if (!state.isSaving && state.albums.isNotEmpty()) {
                 TvSearchField(query, { query = it }, stringResource(R.string.review_album_search))
             }
