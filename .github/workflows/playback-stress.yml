@@ -1,9 +1,15 @@
-name: Moving 4K playback stress test
+name: Video playback stress and prepared controls
 
 on:
   push:
     branches: [test/4k-playback-stress]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Test live 4K transcodes or prepared 1080p decoder controls
+        type: choice
+        options: [prepared, live]
+        default: prepared
 
 permissions:
   contents: read
@@ -11,22 +17,17 @@ permissions:
 
 jobs:
   e2e:
-    name: Continuous playback (${{ matrix.codec }} ${{ matrix.resolution }}p)
+    name: ${{ matrix.mode }} playback (${{ matrix.codec }} ${{ matrix.resolution }}p)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - codec: h264
-            resolution: 1080
-          - codec: hevc
-            resolution: 1080
-          - codec: h264
-            resolution: 720
+        include: ${{ fromJSON(inputs.mode == 'live' && '[{"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress"},{"mode":"live","codec":"hevc","resolution":1080,"feature":"playback_stress"},{"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress"}]' || '[{"mode":"prepared","codec":"h264","resolution":1080,"feature":"playback_prepared_stress"},{"mode":"prepared","codec":"hevc","resolution":1080,"feature":"playback_prepared_stress"}]') }}
     env:
       E2E_OPTIMIZED: '1'
+      E2E_STRESS_MODE: ${{ matrix.mode }}
       E2E_STRESS_CODEC: ${{ matrix.codec }}
       E2E_STRESS_RESOLUTION: ${{ matrix.resolution }}
       IMMICH_VERSION: v4.0.1
@@ -122,7 +123,7 @@ jobs:
           ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
-          script: bash e2e/run-live-video-ci.sh playback_stress
+          script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}
 
       - name: Fail if the E2E tests ran and failed
         if: steps.e2e.outcome == 'failure'
@@ -142,7 +143,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playback-stress-${{ matrix.codec }}-${{ matrix.resolution }}
+          name: playback-stress-${{ matrix.mode }}-${{ matrix.codec }}-${{ matrix.resolution }}
           path: e2e/reports/
           if-no-files-found: ignore
           retention-days: 3

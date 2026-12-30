@@ -42,7 +42,7 @@ function movingFrameSignature(): string {
 async function waitForMovingTimeline(previousDuration?: number): Promise<number> {
   const start = performance.now()
   let actualDuration = 0
-  await eventually('a distinct 4K test clip is playing at normal speed', async () => {
+  await eventually('a distinct stress clip is playing at normal speed', async () => {
     actualDuration = timeMs(await $(duration).getText())
     const different = previousDuration === undefined || Math.abs(actualDuration - previousDuration) > 4_000
     return actualDuration >= 29_000 && different &&
@@ -58,6 +58,18 @@ Given('the Immich test server has an album {string} with moving 4K AVC and HEVC 
   async function (this: ImmichWorld, albumName: string) {
     this.seededAlbums.push(await seedPlaybackStressAlbum(albumName, this.requireApiKey()))
   })
+
+Given('the Immich test server has an album {string} with prepared 1080p stress clips', { timeout: 660_000 },
+  async function (this: ImmichWorld, albumName: string) {
+    const codec = process.env.E2E_STRESS_CODEC
+    assert.ok(codec === 'h264' || codec === 'hevc', 'Unknown prepared codec')
+    this.seededAlbums.push(await seedPlaybackStressAlbum(albumName, this.requireApiKey(), codec))
+  })
+
+Then('the prepared stress profile remained active', () => {
+  const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+  assert.ok(!logs.includes('Preparing live video stream'), 'The prepared control must play directly without HLS')
+})
 
 Then('the first stress clip is playing at normal speed', { timeout: 120_000 }, async () => {
   await waitForMovingTimeline()
@@ -95,7 +107,7 @@ Then('the stress clip moves smoothly for eight seconds', { timeout: 90_000 }, as
   const afterFrame = movingFrameSignature()
   const distinctFrames = beforeFrame === afterFrame ? 1 : 2
   const maxSampleGap = Math.max(...samples.slice(1).map((sample, index) => sample.wallMs - samples[index].wallMs))
-  const profile = `${process.env.E2E_STRESS_CODEC}-${process.env.E2E_STRESS_RESOLUTION}`
+  const profile = `${process.env.E2E_STRESS_MODE ?? 'live'}-${process.env.E2E_STRESS_CODEC}-${process.env.E2E_STRESS_RESOLUTION}`
   mkdirSync('reports/playback-stress', { recursive: true })
   const output = { profile, durationMs: timeMs(await $(duration).getText()), rate, longestStall, maxSampleGap, distinctFrames, samples }
   writeFileSync(`reports/playback-stress/${profile}-${Date.now()}.json`, JSON.stringify(output, null, 2))
