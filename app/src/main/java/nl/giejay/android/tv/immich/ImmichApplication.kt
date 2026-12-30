@@ -46,10 +46,10 @@ class ImmichApplication : Application() {
         appContext = this
         PreferenceManager.init(this)
 
-        if (BuildConfig.DEBUG) {
-            Timber.plant(Timber.DebugTree())
-        } else {
-            Timber.plant(CrashReportingTree())
+        when {
+            BuildConfig.DEBUG -> Timber.plant(Timber.DebugTree())
+            BuildConfig.BUILD_TYPE == "optimizedTest" -> Timber.plant(LocalPlaybackDiagnosticsTree())
+            else -> Timber.plant(CrashReportingTree())
         }
 
         var userId = PreferenceManager.get(USER_ID)
@@ -71,6 +71,16 @@ class ImmichApplication : Application() {
 
     companion object {
         var appContext: Context? = null
+    }
+
+    // Keep just the playback diagnostics needed for regression tests instead of verbose debug logs.
+    private class LocalPlaybackDiagnosticsTree : Timber.Tree() {
+        override fun isLoggable(tag: String?, priority: Int): Boolean =
+            priority >= Log.WARN || tag == "VideoPlaybackSource"
+
+        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+            Log.println(priority, tag ?: "ImmichTV", message)
+        }
     }
 
     private class CrashReportingTree : Timber.Tree() {

@@ -10,6 +10,8 @@ import nl.giejay.mediaslider.config.PlaybackConfig
 import nl.giejay.mediaslider.model.SliderItem
 import timber.log.Timber
 
+private const val LIVE_LOG_TAG = "VideoPlaybackSource"
+
 /** Owns the live stream selection and one-time fallback for a single video view. */
 internal class VideoPlaybackSource {
     private var liveVideoFailed = false
@@ -32,7 +34,7 @@ internal class VideoPlaybackSource {
                 MediaSliderView.prepareMedia(directUrl, player, factory)
                 player.seekTo(position)
             }
-            Timber.d("Preparing live video stream")
+            Timber.tag(LIVE_LOG_TAG).d("Preparing live video stream")
             MediaSliderView.prepareMedia(liveUrl, player, factory, liveVideo = true)
         } else {
             MediaSliderView.prepareMedia(directUrl, player, factory)
@@ -46,7 +48,7 @@ internal class VideoPlaybackSource {
         liveVideoFailed = true
         val cause = error.cause
         val responseCode = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        Timber.w(
+        Timber.tag(LIVE_LOG_TAG).w(
             "Live video stream failed; falling back to normal playback (%s, cause=%s, HTTP=%s)",
             error.errorCodeName, cause?.javaClass?.simpleName, responseCode,
         )
@@ -55,7 +57,7 @@ internal class VideoPlaybackSource {
     }
 
     fun onVideoSizeChanged(width: Int, height: Int) {
-        if (directPlaybackFallback != null) Timber.d("Live video size: %dx%d", width, height)
+        if (directPlaybackFallback != null) Timber.tag(LIVE_LOG_TAG).d("Live video size: %dx%d", width, height)
     }
 
     fun clear() {
