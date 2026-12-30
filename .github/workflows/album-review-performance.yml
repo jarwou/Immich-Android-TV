@@ -1,0 +1,101 @@
+name: Album review performance regression test
+
+on:
+  push:
+    branches: [test/album-review-performance]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  benchmark:
+    name: Compare verified controls and album-review APKs on one TV emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      E2E_RUN_SLOW: '1'
+      IMMICH_VERSION: v4.0.1
+      E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+      E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Check the isolated runner has no existing emulator
+        run: |
+          adb devices
+          if pgrep -fa 'qemu-system|appium|android-e2e|wdio'; then
+            echo "::error::There is already an emulator or test process running"
+            exit 1
+          fi
+          if adb devices | grep -q '^emulator-'; then
+            echo "::error::An emulator is already connected"
+            exit 1
+          fi
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Download the verified optimised baseline APK
+        uses: actions/download-artifact@v4
+        with:
+          name: immich-tv-video-review-controls
+          path: performance-apks/baseline
+          github-token: ${{ github.token }}
+          run-id: 52683373746
+      - name: Download the experimental candidate APK
+        uses: actions/download-artifact@v4
+        with:
+          name: immich-tv-album-review-experimental
+          path: performance-apks/tuned
+          github-token: ${{ github.token }}
+          run-id: 52692052706
+      - name: Verify the two APKs exist
+        run: |
+          for variant in baseline tuned; do
+            test "$(find performance-apks/$variant -maxdepth 1 -name '*.apk' | wc -l)" -eq 1
+            stat --printf='%n: %s bytes\n' performance-apks/$variant/*.apk
+          done
+      - name: Install and verify test dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test:dry
+          npm run setup:appium
+      - name: Benchmark baseline and tuned candidate in sequence
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: android-tv
+          arch: x86_64
+          profile: tv_1080p
+          disable-animations: false
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          script: bash e2e/run-performance-ci.sh
+      - name: Summarise benchmark
+        working-directory: e2e
+        run: python3 support/summarise_performance.py
+      - name: Upload raw timing, frame and memory reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-tv-album-review-performance-comparison
+          path: e2e/reports/
+          if-no-files-found: ignore
+          retention-days: 7

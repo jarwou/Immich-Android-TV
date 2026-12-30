@@ -38,9 +38,9 @@ result = {journey: {variant: stats(variant, journey) for variant in variants}
 (root / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
 lines = ["## Android TV benchmark", "",
          "Same emulator, real sign-in, equivalent 48-image libraries, one warm-up and three measured rounds per journey.",
-         "The verified optimised APK ran first, then the experimental thumbnail-tuned APK. Focus response includes test-automation latency; frame metrics measure UI rendering, not decoded video frames.", ""]
+         "The verified playback-controls APK ran first, then the album-review APK. Focus response includes test-automation latency; frame metrics measure UI rendering, not decoded video frames.", ""]
 for journey, values in result.items():
-    lines.extend(["### " + journey.capitalize(), "", "| Metric | Optimised baseline | Tuned candidate |", "|---|---:|---:|"])
+    lines.extend(["### " + journey.capitalize(), "", "| Metric | Verified controls | Album review |", "|---|---:|---:|"])
     for key in values["baseline"]:
         d, o = (values[v][key] for v in variants)
         lines.append(f"| {key.replace('_', ' ')} | {d} | {o} |")
