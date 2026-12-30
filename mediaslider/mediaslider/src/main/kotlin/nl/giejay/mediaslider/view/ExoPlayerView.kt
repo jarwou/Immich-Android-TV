@@ -64,11 +64,12 @@ class ExoPlayerView(
         config: MediaSliderConfiguration,
         renderersFactory: NextRenderersFactory,
         listener: ExoPlayerListener,
+        hasLiveVideo: Boolean = false,
         onPlayerError: (ExoPlayer, Exception) -> Boolean
     ) {
         player = ExoPlayer.Builder(context)
             .setRenderersFactory(renderersFactory)
-            .setLoadControl(createLoadControl(config))
+            .setLoadControl(createLoadControl(config, hasLiveVideo))
             .build()
         if (!config.playback.isVideoSoundEnable) player?.volume = 0f
         initialVideoSurface(orientation, surfaceViewFailed)?.let { showOn(it, config) }
@@ -185,22 +186,20 @@ class ExoPlayerView(
     }
 
     @OptIn(UnstableApi::class)
-    private fun createLoadControl(config: MediaSliderConfiguration): DefaultLoadControl {
+    private fun createLoadControl(config: MediaSliderConfiguration, hasLiveVideo: Boolean): DefaultLoadControl {
         val builder = DefaultLoadControl.Builder()
-        if (config.playback.useLargeVideoBuffer) {
-            builder
-                .setBufferDurationsMs(
-                    MIN_BUFFER_MS,
-                    MAX_BUFFER_MS,
-                    BUFFER_FOR_PLAYBACK_MS,
-                    BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
-                )
-                .setTargetBufferBytes(getSafetyBufferBytes())
-                .setPrioritizeTimeOverSizeThresholds(true)
-        } else {
-            builder.setPrioritizeTimeOverSizeThresholds(false)
+        val policy = VideoBufferPolicy.forVideo(
+            config.playback.preferLiveVideo, hasLiveVideo, config.playback.useLargeVideoBuffer,
+        )
+        if (policy == null) {
+            return builder.setPrioritizeTimeOverSizeThresholds(false).build()
         }
-        return builder.build()
+        return builder
+            .setBufferDurationsMs(policy.minMs, policy.maxMs, policy.startMs, policy.rebufferMs)
+            .setTargetBufferBytes(policy.targetBytes ?: getSafetyBufferBytes())
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .setBackBuffer(policy.backBufferMs, policy.backBufferMs > 0)
+            .build()
     }
 
     private fun getSafetyBufferBytes(): Int {
@@ -213,11 +212,6 @@ class ExoPlayerView(
     }
 
     private companion object {
-        const val MIN_BUFFER_MS = 10_000
-        const val MAX_BUFFER_MS = 300_000
-        const val BUFFER_FOR_PLAYBACK_MS = 4_000
-        const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 4_000
-
         const val SAFETY_MEMORY_FRACTION = 0.40
         const val MIN_SAFETY_MB = 384
         const val MAX_SAFETY_MB = 768
