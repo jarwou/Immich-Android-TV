@@ -92,10 +92,14 @@ export type CachedHlsProxy = {
 }
 
 /** A loopback-only test proxy; all non-HLS requests still go to the real isolated Immich server. */
-export async function startCachedHlsProxy(serverUrl: string, assetIds: string[], apiKey: string): Promise<CachedHlsProxy> {
+export async function startCachedHlsProxy(serverUrl: string, assetIds: string[], apiKey: string, segmentIntervalMs = 0): Promise<CachedHlsProxy> {
   const assets: CachedAsset[] = []
   for (const id of assetIds) assets.push(await captureAsset(serverUrl, id, apiKey))
   const segmentHits = new Map(assets.map(asset => [asset.basePath, 0]))
+  assert.ok(Number.isFinite(segmentIntervalMs) && segmentIntervalMs >= 0, 'Invalid segment interval')
+  // Approximate sequential segment production with independent clocks for each clip.
+  // The recorded bytes stay identical; no encoder runs during playback.
+  const sessionStarts = new Map<string, number>()
   const upstream = new URL(serverUrl)
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', upstream)
@@ -106,6 +110,7 @@ export async function startCachedHlsProxy(serverUrl: string, assetIds: string[],
     const asset = assets.find(value => url.pathname.startsWith(value.basePath))
     if (asset) {
       if (req.method === 'DELETE' && url.pathname === asset.sessionPath) {
+        sessionStarts.delete(asset.basePath)
         res.writeHead(204).end()
         return
       }
@@ -114,10 +119,24 @@ export async function startCachedHlsProxy(serverUrl: string, assetIds: string[],
         res.writeHead(404).end()
         return
       }
-      if (req.method === 'GET' && url.pathname.endsWith('.m4s')) {
-        segmentHits.set(asset.basePath, (segmentHits.get(asset.basePath) ?? 0) + 1)
+      if (req.method === 'GET' && !sessionStarts.has(asset.basePath)) {
+        sessionStarts.set(asset.basePath, performance.now())
       }
-      serveCached(req, res, file)
+      const segment = /\/seg_(\d+)\.m4s$/.exec(url.pathname)
+      const readyIndex = segment ? Number(segment[1]) + 1 : url.pathname.endsWith('/init.mp4') ? 1 : 0
+      const delay = Math.max(0, (sessionStarts.get(asset.basePath) ?? performance.now()) +
+        readyIndex * segmentIntervalMs - performance.now())
+      const respond = () => {
+        if (res.destroyed || res.writableEnded) return
+        if (req.method === 'GET' && segment) {
+          segmentHits.set(asset.basePath, (segmentHits.get(asset.basePath) ?? 0) + 1)
+        }
+        serveCached(req, res, file)
+      }
+      if (delay > 0) {
+        const timer = setTimeout(respond, delay)
+        res.once('close', () => clearTimeout(timer))
+      } else respond()
       return
     }
     // Stream unchanged requests and responses; never buffer normal Immich traffic.

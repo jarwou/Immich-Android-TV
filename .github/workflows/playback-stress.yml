@@ -50,17 +50,40 @@ jobs:
         include:
           - mode: candidate
             codec: h264
-            resolution: 720
-            feature: playback_slideshow_preload
-          - mode: candidate
-            codec: h264
             resolution: 1080
             feature: slideshow_direction
+            segment_interval: 0
+          - mode: paced
+            codec: h264
+            resolution: 1080
+            feature: playback_slideshow_preload
+            segment_interval: 1000
+          - mode: paced
+            codec: hevc
+            resolution: 1080
+            feature: playback_slideshow_preload
+            segment_interval: 1000
+          - mode: live
+            codec: h264
+            resolution: 720
+            feature: playback_stress
+            segment_interval: 0
+          - mode: paced
+            codec: h264
+            resolution: 1080
+            feature: playback_cached_stress
+            segment_interval: 1000
+          - mode: paced
+            codec: hevc
+            resolution: 1080
+            feature: playback_cached_stress
+            segment_interval: 1000
     env:
       E2E_OPTIMIZED: '1'
       E2E_STRESS_MODE: ${{ matrix.mode }}
       E2E_STRESS_CODEC: ${{ matrix.codec }}
       E2E_STRESS_RESOLUTION: ${{ matrix.resolution }}
+      E2E_HLS_SEGMENT_INTERVAL_MS: ${{ matrix.segment_interval }}
       IMMICH_VERSION: v4.0.1
       E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
       E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
@@ -122,7 +145,6 @@ jobs:
           cache-dependency-path: e2e/package-lock.json
 
       - name: Download the candidate APK
-        if: matrix.mode == 'candidate'
         uses: actions/download-artifact@v4
         with:
           name: immich-tv-preload-candidate

@@ -79,7 +79,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     private val videoPreloader by lazy {
         SlideshowVideoPreloader(
             mainHandler,
-            { mPager.findViewWithTag<ExoPlayerView>("view$it") },
+            { mPager.videoPageAt(it) },
             { defaultExoFactory },
         )
     }
@@ -246,7 +246,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     private fun settlePage(sliderItemIndex: Int) {
         val selected = mPager.currentItem
         if (sliderItemIndex == selected && controller.slideShowPlaying &&
-            videoPreloader.pages.isActive(selected, mPager.findViewWithTag<ExoPlayerView>("view$selected"))
+            videoPreloader.pages.isActive(selected, mPager.videoPageAt(selected))
         ) return
         videoPreloader.pages.leavePage(selected, controller.slideShowPlaying)
         controller.stopPlayer()
@@ -265,7 +265,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     }
 
     private fun settleVideoPage(sliderItem: SliderItemViewHolder, index: Int) {
-        val viewTag = mPager.findViewWithTag<ExoPlayerView>("view$index") ?: return
+        val viewTag = mPager.videoPageAt(index) ?: return
         val player = viewTag.getPlayer()
         if (!viewTag.isReady() || player == null) {
             Timber.e("Player is not initialized properly, cannot play video.")
@@ -369,7 +369,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         mPager.setCurrentItem(target, false)
         mPager.doOnNextLayout {
             if (mPager.currentItem == target && config.items.getOrNull(target) == remaining[target]) {
-                val nextPlayer = mPager.findViewWithTag<ExoPlayerView>("view$target")?.getPlayer()
+                val nextPlayer = mPager.videoPageAt(target)?.getPlayer()
                 if (nextPlayer == null || controller.currentPlayer !== nextPlayer) settlePage(target)
             }
         }

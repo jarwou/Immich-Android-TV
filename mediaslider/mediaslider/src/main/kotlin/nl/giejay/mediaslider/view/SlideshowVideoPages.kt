@@ -1,6 +1,8 @@
 package nl.giejay.mediaslider.view
 
+import android.view.View
 import androidx.media3.common.Player
+import androidx.viewpager.widget.ViewPager
 import timber.log.Timber
 import kotlin.math.abs
 
@@ -102,3 +104,7 @@ internal fun ExoPlayerView.discardPreload() {
         it.clearMediaItems()
     }
 }
+
+/** Image and video pages share tags; a mixed album must never cast an image to a player. */
+internal fun ViewPager.videoPageAt(index: Int): ExoPlayerView? =
+    findViewWithTag<View>("view$index") as? ExoPlayerView

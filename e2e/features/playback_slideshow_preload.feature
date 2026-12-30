@@ -3,6 +3,7 @@ Feature: Adjacent clip preloading during a live video slideshow
   Scenario: Prepare the next 4K-derived video before automatically advancing
     Given the Immich test server uses the stress-test live streaming profile
     And the Immich test server has an album "Moving 4K Stress" with moving 4K AVC and HEVC clips
+    And all live segments for the seeded stress clips have been prepared and cached
     And the app is signed in to the Immich server
     When I open Settings from the navigation rail
     And I toggle "settings_category_VIEW"
@@ -21,9 +22,11 @@ Feature: Adjacent clip preloading during a live video slideshow
     When I press the slideshow button "forward"
     Then the next live slideshow clip is preloaded before selection
     And the slideshow reuses that prepared clip
+    And the slideshow reaches "2/2"
     And the first stress clip is playing at normal speed
     And the stress clip moves smoothly for eight seconds
     And the live stress profile remained active
+    And the player requested cached HLS segments for both stress clips
     When I press the "back" key 1 times
     And I press the "back" key 1 times
     Then I collect decoder metrics from the test device

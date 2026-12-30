@@ -27,7 +27,7 @@ touch "$RUNNER_TEMP/e2e-started"
 logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
 (
     while true; do
-        adb logcat -v threadtime -s VideoPlaybackSource:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
+        adb logcat -v threadtime -s VideoPlaybackSource:D SlideshowPreload:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
         sleep 1
     done
 ) &

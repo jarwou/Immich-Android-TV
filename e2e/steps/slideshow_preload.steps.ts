@@ -17,5 +17,7 @@ Then('the slideshow reuses that prepared clip', { timeout: 120_000 }, async () =
   const evidence = logs()
   assert.ok(evidence.indexOf('Preloading adjacent clip index=1') < evidence.indexOf('Using prepared clip index=1'))
   assert.ok(!evidence.includes('Offscreen video failed'), 'A background decoder failed')
+  const reused = /Using prepared clip index=1, bufferedMs=(\d+)/.exec(evidence)
+  assert.ok(reused && Number(reused[1]) >= 1_000, 'The next clip was not buffered before selection')
   log(evidence)
 })

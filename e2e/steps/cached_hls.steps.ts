@@ -14,11 +14,12 @@ Given('all live segments for the seeded stress clips have been prepared and cach
     assert.ok(assets?.length === 2, 'Expected the two original 4K stress clips')
     const device = new URL(deviceServerUrl())
     assert.equal(device.hostname, 'localhost', 'The cached HLS comparison requires an isolated adb reverse')
-    const proxy = await startCachedHlsProxy(immichUrl(), assets, this.requireApiKey())
+    const interval = Number(process.env.E2E_HLS_SEGMENT_INTERVAL_MS ?? '0')
+    const proxy = await startCachedHlsProxy(immichUrl(), assets, this.requireApiKey(), interval)
     proxies.set(this, proxy)
     // Keep the original device-facing URL and auth; only the transport is intercepted.
     adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${proxy.port}`)
-    log('All HLS segments are cached; the original transcode sessions have been closed')
+    log(`All HLS segments are cached; the original transcode sessions have been closed. Segment interval ${interval} ms`)
   },
 )
 

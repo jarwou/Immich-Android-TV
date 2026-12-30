@@ -62,6 +62,7 @@ internal class SlideshowVideoPreloader(
         if (!controller.slideShowPlaying || !config.playback.preferLiveVideo) {
             cancel()
         } else {
+            Timber.tag(PRELOAD_TAG).d("Scheduling adjacent preload index=%d", controller.currentSlideIndex())
             handler.post(check)
         }
     }
