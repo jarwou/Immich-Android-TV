@@ -1,15 +1,9 @@
-name: Video playback stress and streaming controls
+name: Slideshow preload candidate
 
 on:
   push:
-    branches: [test/4k-playback-stress]
+    branches: [test/slideshow-preload]
   workflow_dispatch:
-    inputs:
-      mode:
-        description: Test the candidate or repeat controls against the installed APK
-        type: choice
-        options: [candidate, cached, prepared, live]
-        default: candidate
 
 permissions:
   contents: read
@@ -17,8 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and verify buffered playback candidate
-    if: ${{ github.event_name == 'push' || inputs.mode == 'candidate' }}
+    name: Build and verify slideshow preload candidate
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -39,7 +32,7 @@ jobs:
         run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: immich-tv-buffer-candidate
+          name: immich-tv-preload-candidate
           path: app/build/outputs/apk/optimizedTest/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -54,7 +47,15 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.mode == 'live' && '[{"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress"},{"mode":"live","codec":"hevc","resolution":1080,"feature":"playback_stress"},{"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress"}]' || inputs.mode == 'prepared' && '[{"mode":"prepared","codec":"h264","resolution":1080,"feature":"playback_prepared_stress"},{"mode":"prepared","codec":"hevc","resolution":1080,"feature":"playback_prepared_stress"}]' || inputs.mode == 'cached' && '[{"mode":"cached","codec":"h264","resolution":1080,"feature":"playback_cached_stress"},{"mode":"cached","codec":"hevc","resolution":1080,"feature":"playback_cached_stress"}]' || '[{"mode":"candidate","codec":"h264","resolution":1080,"feature":"playback_stress"},{"mode":"candidate","codec":"hevc","resolution":1080,"feature":"playback_stress"},{"mode":"candidate","codec":"h264","resolution":1080,"feature":"live_video"},{"mode":"candidate","codec":"h264","resolution":1080,"feature":"video_review"}]') }}
+        include:
+          - mode: candidate
+            codec: h264
+            resolution: 720
+            feature: playback_slideshow_preload
+          - mode: candidate
+            codec: h264
+            resolution: 1080
+            feature: slideshow_direction
     env:
       E2E_OPTIMIZED: '1'
       E2E_STRESS_MODE: ${{ matrix.mode }}
@@ -124,17 +125,8 @@ jobs:
         if: matrix.mode == 'candidate'
         uses: actions/download-artifact@v4
         with:
-          name: immich-tv-buffer-candidate
+          name: immich-tv-preload-candidate
           path: app/build/outputs/apk/optimizedTest
-
-      - name: Download the exact installed APK for controls
-        if: matrix.mode != 'candidate'
-        uses: actions/download-artifact@v4
-        with:
-          name: immich-tv-album-review-experimental
-          path: app/build/outputs/apk/optimizedTest
-          github-token: ${{ github.token }}
-          run-id: 52695489447
 
       - name: Install E2E dependencies and Appium driver
         working-directory: e2e

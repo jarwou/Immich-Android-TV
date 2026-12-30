@@ -20,6 +20,7 @@ import com.bumptech.glide.Glide
 import com.zeuskartik.mediaslider.R
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import timber.log.Timber
 
 /**
  * Fullscreen video surface + ExoPlayer. Transport controls live in [MediaSliderView]'s
@@ -51,6 +52,7 @@ class ExoPlayerView(
     var videoSurface: VideoSurface? = null
         private set
     private var awaitingFirstFrame = false
+    private var playbackActive = false
 
     init {
         LayoutInflater.from(context).inflate(R.layout.video_item, this, true)
@@ -91,11 +93,11 @@ class ExoPlayerView(
                         loadingView.visibility = View.GONE
                     }
                 }
-                listener.onPlaybackStateChanged(playbackState)
+                if (playbackActive) listener.onPlaybackStateChanged(playbackState)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                listener.onIsPlayingChanged(isPlaying)
+                if (playbackActive) listener.onIsPlayingChanged(isPlaying)
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -108,6 +110,11 @@ class ExoPlayerView(
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (!playbackActive) {
+                    Timber.tag("SlideshowPreload").w("Offscreen video failed: %s", error.errorCodeName)
+                    discardPreload()
+                    return
+                }
                 if (videoPlayback.tryFallback(error)) return
                 // if not handled, let listener handle it
                 val currentPlayer = player ?: return
@@ -170,7 +177,22 @@ class ExoPlayerView(
         loadingView.visibility = View.GONE
     }
 
+    internal fun setPlaybackActive(active: Boolean) {
+        playbackActive = active
+    }
+
+    internal fun discardPreload() {
+        if (playbackActive) return
+        videoPlayback.clear()
+        player?.let {
+            it.playWhenReady = false
+            it.stop()
+            it.clearMediaItems()
+        }
+    }
+
     fun releasePlayer() {
+        playbackActive = false
         clearPoster()
         videoPlayback.clear()
         player?.release()

@@ -76,6 +76,9 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     protected val controller: MediaSliderController
     private var defaultExoFactory = DefaultHttpDataSource.Factory()
     private var pagerAdapter: ScreenSlidePagerAdapter? = null
+    private val videoPreloader by lazy {
+        SlideshowVideoPreloader(mainHandler, { mPager.findViewWithTag<ExoPlayerView>("view$it") }, { defaultExoFactory })
+    }
     private var loading = false
     private val trashedAssetIds = mutableSetOf<String>()
     private val ioScope = CoroutineScope(Job() + Dispatchers.IO)
@@ -116,6 +119,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        if (isConfigReady) videoPreloader.cancel()
         if (isVolumeReceiverRegistered) {
             try {
                 context.unregisterReceiver(volumeReceiver)
@@ -135,6 +139,8 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     open fun loadMediaSliderView(config: MediaSliderConfiguration) {
         this.config = config
+        videoPreloader.cancel()
+        config.controllerPlugins = config.controllerPlugins.filterNot { it is SlideshowVideoPreloader } + videoPreloader
         trashedAssetIds.clear()
         viewPlugins.clear()
         viewPlugins.addAll(config.viewPlugins)
@@ -234,8 +240,13 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     }
 
     private fun settlePage(sliderItemIndex: Int) {
+        val selected = mPager.currentItem
+        if (sliderItemIndex == selected && controller.slideShowPlaying &&
+            videoPreloader.isActive(selected, mPager.findViewWithTag<ExoPlayerView>("view$selected"))
+        ) return
+        videoPreloader.leavePage(selected, controller.slideShowPlaying)
         controller.stopPlayer()
-        if (sliderItemIndex != mPager.currentItem) return
+        if (sliderItemIndex != selected) return
         val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
         viewPlugins.forEach {
             it.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
@@ -258,7 +269,10 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             return
         }
         controller.setCurrentPlayer(player)
-        player.seekTo(0, 0)
+        val reused = videoPreloader.activate(
+            index, viewTag, config.playback.preferLiveVideo && sliderItem.mainItem.liveVideoUrl != null,
+        )
+        if (!reused) player.seekTo(0, 0)
         if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
             viewTag.videoPlayback.prepare(sliderItem.mainItem, config.playback, defaultExoFactory, player)
         }
@@ -311,6 +325,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             // Cancel any pending auto-advance to avoid timing races when new items arrive.
             controller.cancelNextAssetTimer()
         }
+        videoPreloader.cancel()
         config.items = items
         pagerAdapter!!.setItems(items)
         if (controller.slideShowPlaying && currentItemType() == SliderItemType.IMAGE) {
@@ -405,6 +420,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         val remaining = currentList.filterIndexed { idx, _ -> idx != currentIndex }.shuffled()
         val reordered = if (currentItem != null) listOf(currentItem) + remaining else currentList.shuffled()
         if (controller.slideShowPlaying) controller.cancelNextAssetTimer()
+        videoPreloader.cancel()
         config.items = reordered
         pagerAdapter?.setItems(reordered)
         config.playback = config.playback.copy(startPosition = 0)
