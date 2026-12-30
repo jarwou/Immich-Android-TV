@@ -1,12 +1,12 @@
-name: Fork optimised test APK and E2E
+name: Fork thumbnail and preview performance tuning
 
 on:
   push:
-    branches: [feature/video-review-optimized]
+    branches: [feature/video-review-perf-tuning]
   workflow_dispatch:
 
 concurrency:
-  group: fork-optimized-${{ github.ref }}
+  group: fork-perf-tuning-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -30,11 +30,11 @@ jobs:
           cp app/google-services.example app/google-services.json
           cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
       - name: Build non-debuggable, release-optimised APK and test
-        run: ./gradlew assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+        run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
       - name: Upload optimised APK
         uses: actions/upload-artifact@v4
         with:
-          name: immich-tv-video-review-optimised
+          name: immich-tv-video-review-tuned-experimental
           path: app/build/outputs/apk/optimizedTest/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: [sign_in, live_video, trash_video, video_review, settings_navigation]
+        feature: [sign_in, live_video, trash_video, video_review, settings_navigation, timeline]
     env:
       E2E_OPTIMIZED: '1'
       IMMICH_VERSION: v4.0.1
@@ -101,7 +101,7 @@ jobs:
       - name: Download the exact APK being tested
         uses: actions/download-artifact@v4
         with:
-          name: immich-tv-video-review-optimised
+          name: immich-tv-video-review-tuned-experimental
           path: app/build/outputs/apk/optimizedTest
 
       - name: Install E2E dependencies and Appium driver

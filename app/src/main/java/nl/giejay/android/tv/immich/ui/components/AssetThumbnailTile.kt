@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.album.details.AssetGridItem
@@ -26,6 +27,7 @@ fun AssetThumbnailTile(
     item: AssetGridItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    decodeSize: IntSize? = null,
 ) {
     val colors = ImmichTheme.colors
     val spacing = ImmichTheme.spacing
@@ -40,6 +42,7 @@ fun AssetThumbnailTile(
             contentDescription = item.contentDescription,
             fallbackLabel = item.contentDescription,
             modifier = Modifier.fillMaxSize(),
+            decodeSize = decodeSize,
         )
         if (item.isVideo) {
             TileBadge(

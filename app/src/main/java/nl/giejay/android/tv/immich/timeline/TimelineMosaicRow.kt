@@ -37,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.api.model.Memory
@@ -45,6 +46,7 @@ import nl.giejay.android.tv.immich.api.util.ApiUtil
 import nl.giejay.android.tv.immich.ui.components.ImmichAsyncImage
 import nl.giejay.android.tv.immich.ui.components.mosaic.MosaicNeighbors
 import nl.giejay.android.tv.immich.ui.components.mosaic.MosaicRow
+import nl.giejay.android.tv.immich.ui.components.thumbnailDecodeSize
 import nl.giejay.android.tv.immich.ui.components.tvSelectable
 import nl.giejay.android.tv.immich.ui.theme.ImmichTheme
 import java.time.Year
@@ -191,6 +193,7 @@ internal fun TimelineMosaicRow(
             onFocus = { onCellFocus(cell.id, row.dayKey) },
             onClick = { onCellClick(cell.id) },
             modifier = modifier,
+            decodeSize = thumbnailDecodeSize(cell.widthPx, cell.heightPx),
         )
     }
 }
@@ -202,6 +205,7 @@ private fun TimelineTile(
     apiKey: String,
     loadEdited: Boolean,
     forceOriginalVideo: Boolean,
+    decodeSize: IntSize,
     onFocus: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -227,6 +231,7 @@ private fun TimelineTile(
                 url = ApiUtil.getThumbnailUrl(hostName, asset.id, "thumbnail", loadEdited),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
+                decodeSize = decodeSize,
             )
         } else {
             TimelineVideoPreviewTile(
@@ -237,6 +242,7 @@ private fun TimelineTile(
                 forceOriginalVideo = forceOriginalVideo,
                 isFocused = focused,
                 modifier = Modifier.fillMaxSize(),
+                decodeSize = decodeSize,
             )
         }
         if (asset.isFavorite) {
