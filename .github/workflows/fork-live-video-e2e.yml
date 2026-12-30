@@ -1,27 +1,55 @@
-name: Fork live video E2E
+name: Fork optimised test APK and E2E
 
 on:
   push:
-    branches: [feature/live-hls-playback, feature/trash-video, feature/live-hls-and-trash, feature/video-review]
+    branches: [feature/video-review-optimized]
   workflow_dispatch:
 
 concurrency:
-  group: fork-live-video-e2e-${{ github.ref }}
+  group: fork-optimized-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  build:
+    name: Build and verify optimised APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare example configuration
+        run: |
+          chmod +x gradlew
+          cp app/google-services.example app/google-services.json
+          cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
+      - name: Build non-debuggable, release-optimised APK and test
+        run: ./gradlew assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+      - name: Upload optimised APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: immich-tv-video-review-optimised
+          path: app/build/outputs/apk/optimizedTest/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
   e2e:
+    needs: build
     name: Immich v4 Android TV E2E (${{ matrix.feature }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        feature: ${{ fromJSON(github.ref_name == 'feature/video-review' && '["live_video","trash_video","video_review"]' || github.ref_name != 'feature/live-hls-playback' && '["live_video","trash_video"]' || '["live_video"]') }}
+        feature: [live_video, trash_video, video_review, settings_navigation]
     env:
+      E2E_OPTIMIZED: '1'
       IMMICH_VERSION: v4.0.1
       E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
       E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
@@ -63,12 +91,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          # Reuse the cache Android CI writes on main instead of storing a second copy.
-          cache-read-only: true
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -76,13 +98,11 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
 
-      - name: Create dummy local build files
-        run: |
-          cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
-          cp app/google-services.example app/google-services.json
-
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Download the exact APK being tested
+        uses: actions/download-artifact@v4
+        with:
+          name: immich-tv-video-review-optimised
+          path: app/build/outputs/apk/optimizedTest
 
       - name: Install E2E dependencies and Appium driver
         working-directory: e2e
