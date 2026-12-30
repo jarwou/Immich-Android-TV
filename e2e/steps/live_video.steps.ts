@@ -16,7 +16,7 @@ type StreamingConfig = Record<string, unknown> & {
 // These changes are made only to the isolated e2e server and restored after each scenario.
 const originalConfigs = new WeakMap<ImmichWorld, StreamingConfig>()
 
-async function configureStreaming(world: ImmichWorld, enabled: boolean, resolution: number, liveOnly = false) {
+async function configureStreaming(world: ImmichWorld, enabled: boolean, resolution: number, liveOnly = false, codec = 'h264') {
   const key = world.requireApiKey()
   const config = await api<StreamingConfig>(immichUrl(), 'GET', '/system-config', undefined, key)
   originalConfigs.set(world, config)
@@ -25,18 +25,29 @@ async function configureStreaming(world: ImmichWorld, enabled: boolean, resoluti
     ffmpeg: {
       ...config.ffmpeg,
       ...(liveOnly ? { transcode: 'disabled' } : {}),
-      realtime: { enabled, resolutions: [resolution], videoCodecs: ['h264'] },
+      realtime: { enabled, resolutions: [resolution], videoCodecs: [codec] },
     },
   }, key)
   const updated = await api<StreamingConfig>(immichUrl(), 'GET', '/system-config', undefined, key)
   if (updated.ffmpeg.realtime.enabled !== enabled || (enabled && !updated.ffmpeg.realtime.resolutions.includes(resolution))) {
     throw new Error('The test server did not save the expected real-time transcoding settings')
   }
+  if (enabled && !updated.ffmpeg.realtime.videoCodecs.includes(codec)) throw new Error('Unexpected live video codec')
   if (liveOnly && updated.ffmpeg.transcode !== 'disabled') throw new Error('Offline transcoding is still enabled')
 }
 
 Given(/^the Immich test server has live video (enabled|disabled)$/, async function (this: ImmichWorld, state: string) {
   await configureStreaming(this, state === 'enabled', 480)
+})
+
+Given('the Immich test server uses the stress-test live streaming profile', async function (this: ImmichWorld) {
+  const codec = process.env.E2E_STRESS_CODEC ?? 'h264'
+  const resolution = Number(process.env.E2E_STRESS_RESOLUTION ?? '1080')
+  if (!['h264', 'hevc'].includes(codec) || ![720, 1080].includes(resolution)) {
+    throw new Error('Unexpected stress-test streaming profile')
+  }
+  await configureStreaming(this, true, resolution, true, codec)
+  log(`Stress profile: ${codec} ${resolution}p, offline transcoding disabled`)
 })
 
 Given('the Immich test server has 1080p live video enabled without offline transcoding', async function (this: ImmichWorld) {

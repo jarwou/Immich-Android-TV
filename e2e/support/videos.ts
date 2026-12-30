@@ -88,7 +88,7 @@ export async function seedVideoBetweenPhotos(
   return { ...album, assetIds: [...album.assetIds, id] }
 }
 
-async function uploadVideo(
+export async function uploadVideo(
   fixture: string,
   takenAt: Date,
   expectTranscode: boolean,
