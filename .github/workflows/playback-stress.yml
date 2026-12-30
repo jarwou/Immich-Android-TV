@@ -65,7 +65,17 @@ jobs:
             segment_interval: 1000
           - mode: live
             codec: h264
+            resolution: 480
+            feature: playback_stress
+            segment_interval: 0
+          - mode: live
+            codec: h264
             resolution: 720
+            feature: playback_stress
+            segment_interval: 0
+          - mode: live
+            codec: h264
+            resolution: 1080
             feature: playback_stress
             segment_interval: 0
           - mode: paced

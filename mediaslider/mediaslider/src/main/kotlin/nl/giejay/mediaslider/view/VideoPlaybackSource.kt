@@ -1,5 +1,6 @@
 package nl.giejay.mediaslider.view
 
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
@@ -16,6 +17,7 @@ private const val LIVE_LOG_TAG = "VideoPlaybackSource"
 internal class VideoPlaybackSource {
     private var liveVideoFailed = false
     private var directPlaybackFallback: (() -> Unit)? = null
+    private var liveFirstFrameStartMs: Long? = null
 
     @OptIn(UnstableApi::class)
     fun prepare(
@@ -34,6 +36,7 @@ internal class VideoPlaybackSource {
                 MediaSliderView.prepareMedia(directUrl, player, factory)
                 player.seekTo(position)
             }
+            liveFirstFrameStartMs = SystemClock.elapsedRealtime()
             Timber.tag(LIVE_LOG_TAG).d("Preparing live video stream")
             MediaSliderView.prepareMedia(liveUrl, player, factory, liveVideo = true)
         } else {
@@ -60,7 +63,15 @@ internal class VideoPlaybackSource {
         if (directPlaybackFallback != null) Timber.tag(LIVE_LOG_TAG).d("Live video size: %dx%d", width, height)
     }
 
+    fun onRenderedFirstFrame() {
+        liveFirstFrameStartMs?.let {
+            Timber.tag(LIVE_LOG_TAG).d("Live first frame in %d ms", SystemClock.elapsedRealtime() - it)
+        }
+        liveFirstFrameStartMs = null
+    }
+
     fun clear() {
         directPlaybackFallback = null
+        liveFirstFrameStartMs = null
     }
 }

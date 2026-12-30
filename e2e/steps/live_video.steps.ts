@@ -43,7 +43,7 @@ Given(/^the Immich test server has live video (enabled|disabled)$/, async functi
 Given('the Immich test server uses the stress-test live streaming profile', async function (this: ImmichWorld) {
   const codec = process.env.E2E_STRESS_CODEC ?? 'h264'
   const resolution = Number(process.env.E2E_STRESS_RESOLUTION ?? '1080')
-  if (!['h264', 'hevc'].includes(codec) || ![720, 1080].includes(resolution)) {
+  if (!['h264', 'hevc'].includes(codec) || ![480, 720, 1080].includes(resolution)) {
     throw new Error('Unexpected stress-test streaming profile')
   }
   await configureStreaming(this, true, resolution, true, codec)

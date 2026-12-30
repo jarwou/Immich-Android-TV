@@ -105,6 +105,7 @@ class ExoPlayerView(
             }
 
             override fun onRenderedFirstFrame() {
+                videoPlayback.onRenderedFirstFrame()
                 awaitingFirstFrame = false
                 hidePosterOverlay()
             }

@@ -51,6 +51,8 @@ node --input-type=module -e '
     }
 ' || true
 grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
+grep -hE "STRESS RESULT|Live first-frame latency|Clip transition took" reports/runs/*/logs/playback*.log 2>/dev/null || true
+grep -hE "Live first frame in|Preloading adjacent|Using prepared" reports/diagnostics/logcat-*.log 2>/dev/null || true
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.
     # Preserve app assertion failures instead of masking them with a retry.

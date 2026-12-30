@@ -121,9 +121,12 @@ Then('the stress clip moves smoothly for eight seconds', { timeout: 90_000 }, as
 Then('the live stress profile remained active', () => {
   const lines = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
   const resolution = Number(process.env.E2E_STRESS_RESOLUTION ?? '1080')
-  const width = Math.round(resolution * 16 / 9)
+  const width = Math.round(resolution * 16 / 9 / 2) * 2
   assert.ok(lines.includes(`Live video size: ${width}x${resolution}`), 'Expected live transcode dimensions were not seen')
   assert.ok(!lines.includes('Live video stream failed; falling back to normal playback'), 'Live stream fell back to the original')
+  const firstFrames = [...lines.matchAll(/Live first frame in (\d+) ms/g)].map(match => Number(match[1]))
+  assert.ok(firstFrames.length >= 2, 'Both live clips must render a first frame')
+  log(`Live first-frame latency (${resolution}p): ${firstFrames.join(', ')} ms`)
 })
 
 Then('I collect decoder metrics from the test device', () => {
