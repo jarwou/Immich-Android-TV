@@ -256,7 +256,10 @@ class ControlsOverlayPlugin(
     /** Return directly to the album action after a review operation. */
     fun showAlbumReviewControls() {
         showControls()
-        views?.albumReviewButton?.takeIf { it.visibility == View.VISIBLE }?.requestFocus()
+        val button = views?.albumReviewButton?.takeIf { it.visibility == View.VISIBLE } ?: return
+        if (!button.requestFocus()) button.post {
+            if (button.isShown) button.requestFocus()
+        }
     }
 
     fun hideControls() {

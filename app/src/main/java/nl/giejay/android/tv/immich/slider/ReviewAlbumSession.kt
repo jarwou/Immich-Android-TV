@@ -13,6 +13,7 @@ internal class ReviewAlbumSession(
     private val onReturnToControls: () -> Unit,
 ) {
     private var playback: ReviewPlayback? = null
+    private var afterClose: (() -> Unit)? = null
 
     fun open(assetId: String) {
         if (viewModel.uiState.value.isOpen) return
@@ -25,26 +26,37 @@ internal class ReviewAlbumSession(
     fun cancel() {
         if (viewModel.uiState.value.isSaving) return
         val restore = playback
-        close()
-        if (restore?.wasPlaying == true) slider.resumeVideoAfterReview()
-        restore?.direction?.let { if (!slider.isSlideshowPlaying()) slider.toggleSlideshow(false, it) }
-        onReturnToControls()
+        close {
+            if (restore?.wasPlaying == true) slider.resumeVideoAfterReview()
+            restore?.direction?.let { if (!slider.isSlideshowPlaying()) slider.toggleSlideshow(false, it) }
+            onReturnToControls()
+        }
     }
 
     fun finish(assetId: String, albumName: String) {
-        close()
-        onSaved(albumName)
-        onReturnToControls()
-        slider.advanceAfterReview(assetId)
+        close {
+            onSaved(albumName)
+            onReturnToControls()
+            slider.advanceAfterReview(assetId)
+        }
+    }
+
+    /** Execute only after the Compose overlay has left the focus hierarchy. */
+    fun onOverlayClosed() {
+        val action = afterClose ?: return
+        afterClose = null
+        action()
     }
 
     fun dispose() {
+        afterClose = null
         playback = null
         viewModel.close()
     }
 
-    private fun close() {
-        dispose()
-        slider.setExternalOverlayActive(false)
+    private fun close(action: () -> Unit) {
+        playback = null
+        afterClose = action
+        viewModel.close()
     }
 }

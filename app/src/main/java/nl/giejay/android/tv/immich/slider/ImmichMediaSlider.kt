@@ -270,7 +270,7 @@ class ImmichMediaSlider : MediaSliderFragment() {
         LaunchedEffect(overlayOpen) {
             detailsOverlayView.visibility = if (overlayOpen) View.VISIBLE else View.GONE
             slider.setExternalOverlayActive(overlayOpen)
-            if (overlayOpen) detailsOverlayView.requestFocus()
+            if (overlayOpen) detailsOverlayView.requestFocus() else albumReviewSession?.onOverlayClosed()
         }
         LaunchedEffect(reviewState.savedAlbumName) {
             val name = reviewState.savedAlbumName ?: return@LaunchedEffect

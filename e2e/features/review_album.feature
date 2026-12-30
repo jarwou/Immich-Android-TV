@@ -18,6 +18,7 @@ Feature: Sort video clips into existing albums from the TV
     And I open the review album picker
     And I press the "back" key
     Then the review destination contains 0 original review clips
+    And the review album button has focus
     When I open the review album picker
     And I choose review destination "Keepers"
     Then the review destination contains 1 original review clips
