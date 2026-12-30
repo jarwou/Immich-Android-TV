@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
-import { Then, When } from '@cucumber/cucumber'
+import { Given, Then, When } from '@cucumber/cucumber'
 import { adb } from '@giejay/android-e2e-runner/adb'
 import { Key } from '@giejay/android-e2e-runner/keys'
 import { byTagMatching, dpadSelect, eventually, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { log } from '@giejay/android-e2e-runner/log'
+import { seedReviewVideoAlbum } from '../support/videos.js'
+import type { ImmichWorld } from '../support/world.js'
 
 const control = (id: string) => byTagMatching(`.*:id/${id}`)
 const speed = control('slider_ctrl_speed')
 const play = control('slider_ctrl_play_pause')
 const seek = control('slider_ctrl_seekbar')
 const pos = control('slider_video_position')
+const duration = control('slider_video_duration')
 
 async function positionMs(): Promise<number> {
   const value = await $(pos).getText()
@@ -92,7 +95,7 @@ Then('the remote D-pad moves forward and backward by half a second while paused'
 Then('video playback advances at about {float} times normal speed', async (multiplier: number) => {
   const start = await positionMs()
   const time = Date.now()
-  await browser.pause(2_500)
+  await browser.pause(multiplier === 1 ? 3_500 : 2_500)
   const end = await positionMs()
   const seconds = (Date.now() - time) / 1000
   const actualRate = (end - start) / 1000 / seconds
@@ -100,4 +103,35 @@ Then('video playback advances at about {float} times normal speed', async (multi
   // Polling is quantised to 500 ms; tolerate that plus UI/decoder scheduling jitter.
   assert.ok(actualRate > 0.04 && Math.abs(actualRate - multiplier) <= 0.17,
     `Expected ${multiplier}x, measured ${actualRate.toFixed(2)}x`)
+})
+
+Given('the Immich test server has an album {string} with two distinct review videos', { timeout: 180_000 },
+  async function (this: ImmichWorld, albumName: string) {
+    this.seededAlbums.push(await seedReviewVideoAlbum(albumName, this.requireApiKey()))
+  },
+)
+
+Then('the centre button toggles playback while the seek bar stays focused', async () => {
+  for (const expected of ['Pause', 'Play']) {
+    assert.equal(await $(seek).getAttribute('focused'), 'true')
+    await pressKey(Key.Center)
+    await eventually('centre toggles playback on the seek bar', async () =>
+      await $(play).getAttribute('content-desc') === expected &&
+      await $(seek).getAttribute('focused') === 'true', 8_000)
+  }
+})
+
+When('I move to the {string} review clip keeping {string} speed', async (direction: string, expected: string) => {
+  assert.ok(['next', 'previous'].includes(direction))
+  await eventually('current clip duration is known', async () =>
+    ['0:20.0', '0:24.0'].includes(await $(duration).getText()), 10_000)
+  const previousDuration = await $(duration).getText()
+  await dpadSelect(control(direction === 'next' ? 'slider_ctrl_next' : 'slider_ctrl_prev'))
+  await eventually('a distinct clip is playing at the retained speed', async () => {
+    const actualDuration = await $(duration).getText()
+    return ['0:20.0', '0:24.0'].includes(actualDuration) &&
+      actualDuration !== previousDuration &&
+      await $(play).getAttribute('content-desc') === 'Pause' &&
+      (await $(speed).getAttribute('content-desc'))?.includes(expected) === true
+  }, 15_000)
 })

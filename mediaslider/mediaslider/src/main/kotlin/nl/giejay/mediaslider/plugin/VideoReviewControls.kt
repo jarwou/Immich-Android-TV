@@ -1,5 +1,6 @@
 package nl.giejay.mediaslider.plugin
 
+import android.view.KeyEvent
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.media3.exoplayer.ExoPlayer
@@ -13,18 +14,45 @@ internal class VideoReviewControls(
     private val onInteraction: () -> Unit,
 ) {
     private var isSeeking = false
+    private var selectedSpeed = VideoReviewSpeed.NORMAL
 
-    fun bind(views: ControlsBarViews) {
+    fun bind(views: ControlsBarViews, allowSeekBarPlayPause: Boolean) {
         views.speedButton.setOnClickListener {
             currentPlayer()?.let { player ->
-                val next = VideoReviewSpeed.from(player.playbackParameters.speed).next()
-                player.setPlaybackSpeed(next.multiplier)
+                selectedSpeed = selectedSpeed.next()
+                applySelectedSpeed()
                 Timber.d("Video review playback speed: %s", player.playbackParameters.speed)
                 update(views)
             }
             onInteraction()
         }
         views.seekBar.setOnSeekBarChangeListener(seekListener(views))
+        if (allowSeekBarPlayPause) {
+            views.seekBar.setOnKeyListener { _, keyCode, event ->
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            views.playPauseButton.performClick()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    /** New players start at 1×; retain the selected speed for the lifetime of this viewer. */
+    fun applySelectedSpeed() {
+        val player = currentPlayer() ?: return
+        if (player.playbackParameters.speed != selectedSpeed.multiplier) {
+            player.setPlaybackSpeed(selectedSpeed.multiplier)
+        }
+    }
+
+    fun reset() {
+        isSeeking = false
+        selectedSpeed = VideoReviewSpeed.NORMAL
     }
 
     fun update(views: ControlsBarViews) {

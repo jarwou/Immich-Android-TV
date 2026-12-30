@@ -124,6 +124,7 @@ class ControlsOverlayPlugin(
         currentItem = context.sliderItem
         currentIndex = context.sliderItemIndex
         isVideoItem = context.isVideo
+        if (isVideoItem) videoReviewControls.applySelectedSpeed()
         syncBarState()
     }
 
@@ -317,7 +318,7 @@ class ControlsOverlayPlugin(
                 ?.let { callbacks.onTrashVideo(it.mainItem.id) }
             rescheduleAutoHide()
         }
-        videoReviewControls.bind(v)
+        videoReviewControls.bind(v, allowSeekBarPlayPause = callbacks.openOnCenterKey)
     }
 
     private fun onSlideshowButton(direction: SlideshowDirection) {
@@ -439,6 +440,7 @@ class ControlsOverlayPlugin(
     }
 
     private fun cleanup() {
+        videoReviewControls.reset()
         autoHide?.cancel()
         stopVideoPolling()
         views?.let { built ->

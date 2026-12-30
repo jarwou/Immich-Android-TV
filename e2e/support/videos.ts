@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { log } from '@giejay/android-e2e-runner/log'
 import { api, immichUrl, seedAlbumWithPhotos, type SeededAlbum } from './immich.js'
@@ -41,6 +43,34 @@ export async function seedTrashVideoAlbum(
   const assetIds = [first, second]
   const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds }, apiKey)
   return { id: album.id, name: album.albumName, assetIds }
+}
+
+/** Distinct durations make it possible to prove that the player moved to a different clip. */
+export async function seedReviewVideoAlbum(
+  albumName: string,
+  apiKey: string,
+  baseUrl = immichUrl(),
+): Promise<SeededAlbum> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-review-speed-'))
+  try {
+    const assetIds: string[] = []
+    const fixtures = [{ seconds: 20, colour: 'blue' }, { seconds: 24, colour: 'orange' }]
+    for (const [index, fixture] of fixtures.entries()) {
+      const output = path.join(dir, `review-${fixture.seconds}.mp4`)
+      execFileSync('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', `color=c=${fixture.colour}:s=640x360:r=30:d=${fixture.seconds}`,
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-shortest', '-movflags', '+faststart', output,
+      ], { timeout: 30_000 })
+      assetIds.push(await uploadVideo(output, new Date(Date.now() - index * 60_000), false, apiKey, baseUrl))
+    }
+    const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds }, apiKey)
+    return { id: album.id, name: album.albumName, assetIds }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 /** Seeds an album that shows a photo, a video and another photo, in that order. */
