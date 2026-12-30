@@ -52,7 +52,7 @@ class ExoPlayerView(
     var videoSurface: VideoSurface? = null
         private set
     private var awaitingFirstFrame = false
-    private var playbackActive = false
+    internal var playbackActive = false
 
     init {
         LayoutInflater.from(context).inflate(R.layout.video_item, this, true)
@@ -113,13 +113,10 @@ class ExoPlayerView(
                 if (!playbackActive) {
                     Timber.tag("SlideshowPreload").w("Offscreen video failed: %s", error.errorCodeName)
                     discardPreload()
-                    return
-                }
-                if (videoPlayback.tryFallback(error)) return
-                // if not handled, let listener handle it
-                val currentPlayer = player ?: return
-                if (!onPlayerError(currentPlayer, error)) {
-                    listener.onPlayerError(error)
+                } else if (!videoPlayback.tryFallback(error)) {
+                    player?.let { current ->
+                        if (!onPlayerError(current, error)) listener.onPlayerError(error)
+                    }
                 }
             }
         })
@@ -175,20 +172,6 @@ class ExoPlayerView(
     private fun hidePosterOverlay() {
         posterView.visibility = View.GONE
         loadingView.visibility = View.GONE
-    }
-
-    internal fun setPlaybackActive(active: Boolean) {
-        playbackActive = active
-    }
-
-    internal fun discardPreload() {
-        if (playbackActive) return
-        videoPlayback.clear()
-        player?.let {
-            it.playWhenReady = false
-            it.stop()
-            it.clearMediaItems()
-        }
     }
 
     fun releasePlayer() {

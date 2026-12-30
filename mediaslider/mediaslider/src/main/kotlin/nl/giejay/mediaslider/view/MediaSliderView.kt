@@ -77,7 +77,11 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     private var defaultExoFactory = DefaultHttpDataSource.Factory()
     private var pagerAdapter: ScreenSlidePagerAdapter? = null
     private val videoPreloader by lazy {
-        SlideshowVideoPreloader(mainHandler, { mPager.findViewWithTag<ExoPlayerView>("view$it") }, { defaultExoFactory })
+        SlideshowVideoPreloader(
+            mainHandler,
+            { mPager.findViewWithTag<ExoPlayerView>("view$it") },
+            { defaultExoFactory },
+        )
     }
     private var loading = false
     private val trashedAssetIds = mutableSetOf<String>()
@@ -242,20 +246,21 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     private fun settlePage(sliderItemIndex: Int) {
         val selected = mPager.currentItem
         if (sliderItemIndex == selected && controller.slideShowPlaying &&
-            videoPreloader.isActive(selected, mPager.findViewWithTag<ExoPlayerView>("view$selected"))
+            videoPreloader.pages.isActive(selected, mPager.findViewWithTag<ExoPlayerView>("view$selected"))
         ) return
-        videoPreloader.leavePage(selected, controller.slideShowPlaying)
+        videoPreloader.pages.leavePage(selected, controller.slideShowPlaying)
         controller.stopPlayer()
-        if (sliderItemIndex != selected) return
-        val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
-        viewPlugins.forEach {
-            it.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
-        }
-        config.onAssetSelected(sliderItem)
-        if (sliderItem.type == SliderItemType.VIDEO) {
-            settleVideoPage(sliderItem, sliderItemIndex)
-        } else {
-            settleImagePage(sliderItem, sliderItemIndex)
+        if (sliderItemIndex == selected) {
+            val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
+            viewPlugins.forEach {
+                it.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
+            }
+            config.onAssetSelected(sliderItem)
+            if (sliderItem.type == SliderItemType.VIDEO) {
+                settleVideoPage(sliderItem, sliderItemIndex)
+            } else {
+                settleImagePage(sliderItem, sliderItemIndex)
+            }
         }
     }
 
@@ -269,7 +274,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             return
         }
         controller.setCurrentPlayer(player)
-        val reused = videoPreloader.activate(
+        val reused = videoPreloader.pages.activate(
             index, viewTag, config.playback.preferLiveVideo && sliderItem.mainItem.liveVideoUrl != null,
         )
         if (!reused) player.seekTo(0, 0)

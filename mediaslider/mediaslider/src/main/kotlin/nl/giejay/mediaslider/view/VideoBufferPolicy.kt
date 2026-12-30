@@ -5,7 +5,7 @@ private const val LARGE_MAX_MS = 300_000
 private const val LIVE_MIN_MS = 16_000
 private const val LIVE_MAX_MS = 30_000
 private const val START_MS = 4_000
-private const val LIVE_REBUFFER_MS = 6_000
+private const val LIVE_REBUFFER_MS = 2_000
 internal const val LIVE_BACK_BUFFER_MS = 8_000
 private const val LIVE_TARGET_BYTES = 32 * 1024 * 1024
 
