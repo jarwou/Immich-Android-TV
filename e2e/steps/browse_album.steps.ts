@@ -3,6 +3,7 @@ import { clearAndLaunchApp } from '@giejay/android-e2e-runner/device'
 import { Key } from '@giejay/android-e2e-runner/keys'
 import { byTag, byText, dpadSelect, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { immichUrl, seedAlbumWithPhotos } from '../support/immich.js'
+import { chooseApiKeySignIn, enterServerAndKey } from '../support/sign_in.js'
 import type { ImmichWorld } from '../support/world.js'
 
 Given('the Immich server has an album {string} with {int} photos', async function (this: ImmichWorld, albumName: string, count: number) {
@@ -11,12 +12,19 @@ Given('the Immich server has an album {string} with {int} photos', async functio
 })
 
 Given('the app is signed in to the Immich server', async function (this: ImmichWorld) {
-  clearAndLaunchApp({
-    extras: {
-      e2e_host_name: this.serverUrlFromDevice,
-      e2e_api_key: this.requireApiKey(),
-    },
-  })
+  if (process.env.E2E_OPTIMIZED === '1') {
+    // Release-style builds intentionally reject the debug-only login shortcut.
+    // The runner hooks already reset and launch the app before each scenario.
+    await chooseApiKeySignIn()
+    await enterServerAndKey(this.serverUrlFromDevice, this.requireApiKey())
+  } else {
+    clearAndLaunchApp({
+      extras: {
+        e2e_host_name: this.serverUrlFromDevice,
+        e2e_api_key: this.requireApiKey(),
+      },
+    })
+  }
   await waitForVisible(byText('Albums'), 30_000)
 })
 

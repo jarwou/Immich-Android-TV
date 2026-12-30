@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: [live_video, trash_video, video_review, settings_navigation]
+        feature: [sign_in, live_video, trash_video, video_review, settings_navigation]
     env:
       E2E_OPTIMIZED: '1'
       IMMICH_VERSION: v4.0.1
