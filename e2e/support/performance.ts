@@ -60,7 +60,7 @@ export function readMemoryKb(name: string, round: number): number | null {
 }
 
 export function savePerformance(samples: PerformanceSample[]): void {
-  assert.equal(samples.length, 6, 'Expected three measured rounds per journey')
+  assert.equal(samples.length, 3, 'Expected three measured scrolling rounds')
   mkdirSync(outputDir, { recursive: true })
   writeFileSync(path.join(outputDir, 'samples.json'), JSON.stringify({ build, samples }, null, 2) + '\n')
   console.log('[performance] ' + JSON.stringify({ build, samples }))

@@ -34,11 +34,11 @@ def stats(variant, journey):
     }
 
 result = {journey: {variant: stats(variant, journey) for variant in variants}
-          for journey in ("navigation", "scroll")}
+          for journey in ("scroll",)}
 (root / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
 lines = ["## Android TV benchmark", "",
-         "Same emulator, real sign-in, equivalent 96-image libraries, one warm-up and three measured rounds per journey.",
-         "Debug ran first, then optimised. Focus response includes test-automation latency; frame metrics measure UI rendering, not decoded video frames.", ""]
+         "Same emulator, real sign-in, equivalent 48-image libraries, one warm-up and three measured rounds per journey.",
+         "The previously tested debug APK ran first, then the verified optimised APK. Focus response includes test-automation latency; frame metrics measure UI rendering, not decoded video frames.", ""]
 for journey, values in result.items():
     lines.extend(["### " + journey.capitalize(), "", "| Metric | Debug | Optimised |", "|---|---:|---:|"])
     for key in values["debug"]:

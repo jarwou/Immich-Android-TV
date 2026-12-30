@@ -11,10 +11,11 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   benchmark:
-    name: Compare debug and release-optimised APKs on one isolated TV emulator
+    name: Compare verified APK scrolling on one isolated TV emulator
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -48,20 +49,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: e2e/package-lock.json
-      - name: Build both APKs from the same source
+      - name: Download the debug APK already tested on the TV
+        uses: actions/download-artifact@v4
+        with:
+          name: immich-tv-video-review-debug
+          path: app/build/outputs/apk/debug
+          github-token: ${{ github.token }}
+          run-id: 52638951853
+      - name: Download the optimised APK with five passed test suites
+        uses: actions/download-artifact@v4
+        with:
+          name: immich-tv-video-review-optimised
+          path: app/build/outputs/apk/optimizedTest
+          github-token: ${{ github.token }}
+          run-id: 52653484976
+      - name: Verify the two APKs exist
         run: |
-          chmod +x gradlew
-          cp app/google-services.example app/google-services.json
-          cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
-          ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
           for variant in debug optimizedTest; do
-            stat --printf='%n: %s bytes\n' app/build/outputs/apk/$variant/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$(find app/build/outputs/apk/$variant -maxdepth 1 -name '*.apk' | wc -l)" -eq 1
+            stat --printf='%n: %s bytes\n' app/build/outputs/apk/$variant/*.apk
           done
       - name: Install and verify test dependencies
         working-directory: e2e

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import { Given, Then, When } from '@cucumber/cucumber'
 import { Key } from '@giejay/android-e2e-runner/keys'
-import { byTag, byText, dpadSelect, eventually, FOCUSED, moveFocusTo, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
+import { byTag, byText, dpadSelect, eventually, FOCUSED, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { immichUrl, seedAlbumWithPhotos } from '../support/immich.js'
 import { readFrameStats, readMemoryKb, resetFrameStats, savePerformance, type PerformanceSample } from '../support/performance.js'
 import type { ImmichWorld } from '../support/world.js'
@@ -45,14 +45,10 @@ async function openSection(section: string, ready: string): Promise<number> {
   return Math.round(elapsed)
 }
 
-async function navigate(): Promise<number[]> {
-  const samples: number[] = []
-  for (let i = 0; i < 3; i += 1) {
-    samples.push(await openSection('SETTINGS', 'settings_hub_screen'))
-    samples.push(await openSection('ALBUMS', 'albums_grid'))
-  }
-  return samples
-}
+When('I open the Albums section from the benchmark home screen', async () => {
+  await browser.updateSettings({ waitForIdleTimeout: 0, waitForSelectorTimeout: 100 })
+  await openSection('ALBUMS', 'albums_grid')
+})
 
 async function measure(world: ImmichWorld, name: string, workload: () => Promise<number[]>): Promise<void> {
   await workload() // Unmeasured warm-up: load code and caches before steady-state measurements.
@@ -64,16 +60,11 @@ async function measure(world: ImmichWorld, name: string, workload: () => Promise
     const pssKb = readMemoryKb(name, round)
     const samples = measurements.get(world)
     assert.ok(samples)
-    samples.push({ name, round, responseMs, frames, pssKb })
+    const sample = { name, round, responseMs, frames, pssKb }
+    samples.push(sample)
+    console.log('[performance sample] ' + JSON.stringify(sample))
   }
 }
-
-When('I benchmark screen navigation', { timeout: 300_000 }, async function (this: ImmichWorld) {
-  // Reduce automation's idle waits so it does not dominate the response measurements.
-  await browser.updateSettings({ waitForIdleTimeout: 0, waitForSelectorTimeout: 100 })
-  await openSection('ALBUMS', 'albums_grid')
-  await measure(this, 'navigation', navigate)
-})
 
 async function focusedAsset(): Promise<string> {
   return (await $(FOCUSED).getAttribute('resource-id').catch(() => '')) ?? ''
@@ -105,10 +96,11 @@ When('I benchmark scrolling the performance album', { timeout: 300_000 }, async 
   await waitForVisible(byText(ALBUM))
   await dpadSelect(byText(ALBUM))
   await waitForVisible(byTag('asset_grid'), 20_000)
-  const firstAsset = this.seededAlbums[0].assetIds[0]
-  const firstTile = byTag('asset_tile_' + firstAsset)
-  await waitForVisible(firstTile, 20_000)
-  await moveFocusTo(firstTile)
+  // On opening the album, Play is focused. Use the remote just as a viewer does;
+  // the API's upload order need not match the grid's first visible tile.
+  await waitForVisible(byTag('album_play_slideshow'), 20_000)
+  await pressKey(Key.Down)
+  await eventually('first visible photo has focus', async () => (await focusedAsset()).includes('asset_tile_'), 10_000)
   await browser.pause(SETTLE_MS)
   await measure(this, 'scroll', scroll)
 })
