@@ -16,8 +16,8 @@ jobs:
     timeout-minutes: 45
     env:
       REUSE_V9_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[reuse-v9-full]') }}
-      VERIFIED_V9_COMMIT: 9d63c0a1d936c9c0bb36be3b750ca0a539210c7b
-      VERIFIED_V9_APK_SHA256: f5f73e14d06a70977222e826688af1da08ca513905465da73b74d889954d49d8
+      VERIFIED_V9_COMMIT: ca50d9c8d7fe081b761979154728393c97d84415
+      VERIFIED_V9_APK_SHA256: 34c810224cb039b16648e1d2785712b8340d914efc59d82e07e244eba9455e1c
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
     steps:
@@ -31,6 +31,7 @@ jobs:
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
           V9_SCREENSAVER: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-screensaver]') }}
           SCRUB_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-check]') }}
+          SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}
           FULL_MATRIX: >-
             [
               {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
@@ -69,9 +70,19 @@ jobs:
           final_check = os.environ["V9_FINAL_CHECK"] == "true"
           screensaver = os.environ["V9_SCREENSAVER"] == "true"
           scrub = os.environ["SCRUB_CHECK"] == "true"
-          assert sum((preload, compare, smoke, repair, final_check, screensaver, scrub)) <= 1, "Choose one diagnostic scope"
+          scrub_full = os.environ["SCRUB_FULL"] == "true"
+          assert sum((preload, compare, smoke, repair, final_check, screensaver, scrub, scrub_full)) <= 1, "Choose one diagnostic scope"
           assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke or scrub), "APK reuse is for unchanged application sources"
-          if scrub:
+          if scrub_full:
+              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
+              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
+                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
+              matrix.extend([
+                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"),
+                  dict(paced, resolution=480, label="paced-480"),
+                  dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
+              ])
+          elif scrub:
               review = next(job for job in matrix if job["feature"] == "regression-review")
               matrix = [dict(review, feature="video_review", label="precision-scrubbing")]
           elif screensaver:
@@ -125,14 +136,14 @@ jobs:
         if: env.REUSE_V9_APK == 'true'
         run: |
           git fetch --no-tags --depth=1 origin "$VERIFIED_V9_COMMIT"
-          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/run-live-video-ci.sh' ':(exclude)e2e/steps/video_review.steps.ts' ':(exclude)e2e/steps/shared_access.steps.ts' ':(exclude)e2e/steps/large_album_library.steps.ts' ':(exclude)e2e/steps/screensaver_album_startup.steps.ts' ':(exclude)e2e/support/playback_stress_fixture.ts'
-          echo "Reusing version 9 APK already built and unit/static verified in run 52892156165"
+          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml'
+          echo "Reusing precision-scrubbing APK already built and unit/static verified in run 52941061747"
       - name: Download exact previously verified v9 APK
         if: env.REUSE_V9_APK == 'true'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52892156165
+          run-id: 52941061747
           name: immich-tv-v9-preload-candidate
           path: app/build/outputs/apk/optimizedTest
       - name: Confirm identical candidate APK checksum
