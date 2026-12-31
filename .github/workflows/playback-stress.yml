@@ -53,6 +53,11 @@ jobs:
             resolution: 1080
             feature: slideshow_direction
             segment_interval: 0
+          - mode: candidate
+            codec: h264
+            resolution: 1080
+            feature: controls_auto_hide
+            segment_interval: 0
           - mode: paced
             codec: h264
             resolution: 1080
@@ -78,6 +83,11 @@ jobs:
             resolution: 1080
             feature: playback_stress
             segment_interval: 0
+          - mode: paced
+            codec: h264
+            resolution: 720
+            feature: playback_cached_stress
+            segment_interval: 1000
           - mode: paced
             codec: h264
             resolution: 1080

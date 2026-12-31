@@ -93,7 +93,12 @@ class ExoPlayerView(
                         loadingView.visibility = View.GONE
                     }
                 }
-                if (playbackActive) listener.onPlaybackStateChanged(playbackState)
+                if (playbackActive) {
+                    player?.let {
+                        videoPlayback.onPlaybackStateChanged(playbackState, it.currentPosition, it.bufferedPosition)
+                    }
+                    listener.onPlaybackStateChanged(playbackState)
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {

@@ -63,6 +63,12 @@ internal class VideoPlaybackSource {
         if (directPlaybackFallback != null) Timber.tag(LIVE_LOG_TAG).d("Live video size: %dx%d", width, height)
     }
 
+    fun onPlaybackStateChanged(state: Int, positionMs: Long, bufferedMs: Long) {
+        if (directPlaybackFallback != null) {
+            Timber.tag(LIVE_LOG_TAG).d("Live state=%d positionMs=%d bufferedMs=%d", state, positionMs, bufferedMs)
+        }
+    }
+
     fun onRenderedFirstFrame() {
         liveFirstFrameStartMs?.let {
             Timber.tag(LIVE_LOG_TAG).d("Live first frame in %d ms", SystemClock.elapsedRealtime() - it)

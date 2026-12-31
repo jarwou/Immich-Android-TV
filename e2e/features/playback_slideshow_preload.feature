@@ -10,8 +10,7 @@ Feature: Adjacent clip preloading during a live video slideshow
     And I toggle "pref_row_view_slideshow"
     And I toggle "pref_row_view_slideshow_display"
     And I toggle "pref_row_slider_auto_hide_controls"
-    And I press the "down" key 6 times
-    Then "pref_option_slider_auto_hide_controls=30" has focus
+    Then "pref_option_slider_auto_hide_controls=0" has focus
     When I press the "center" key
     And I toggle "pref_row_slider_live_video"
     And I press the "back" key 3 times

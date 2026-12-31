@@ -32,7 +32,30 @@ logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
     done
 ) &
 logger_pid=$!
+# Record when real HLS segments become available on the isolated test server.
+# The software encoder shares the runner with the Android emulator.
+encoder_pid=""
+if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
+    (
+        while true; do
+            mapfile -t servers < <(docker ps -q --filter label=com.docker.compose.service=immich-server)
+            if (( ${#servers[@]} == 1 )); then
+                server="${servers[0]}"
+                docker exec "$server" find /data/encoded-video -type f -name 'seg_*.m4s' \
+                    -printf 'SEGMENT %T@ %s %p\n' 2>/dev/null || true
+                date -u +%FT%TZ
+                docker top "$server" -eo pid,pcpu,args | grep '[f]fmpeg' || true
+            fi
+            sleep 3
+        done
+    ) >> reports/diagnostics/live-encoder.log 2>&1 &
+    encoder_pid=$!
+fi
 cleanup() {
+    if [[ -n "$encoder_pid" ]]; then
+        pkill -P "$encoder_pid" 2>/dev/null || true
+        kill "$encoder_pid" 2>/dev/null || true
+    fi
     pkill -P "$logger_pid" 2>/dev/null || true
     kill "$logger_pid" 2>/dev/null || true
 }
@@ -52,7 +75,11 @@ node --input-type=module -e '
 ' || true
 grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
 grep -hE "STRESS RESULT|Live first-frame latency|Clip transition took" reports/runs/*/logs/playback*.log 2>/dev/null || true
-grep -hE "Live first frame in|Preloading adjacent|Using prepared" reports/diagnostics/logcat-*.log 2>/dev/null || true
+grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous" reports/diagnostics/logcat-*.log 2>/dev/null || true
+adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 || true
+if [[ -f reports/diagnostics/live-encoder.log ]]; then
+    grep "^SEGMENT " reports/diagnostics/live-encoder.log | sort -u || true
+fi
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.
     # Preserve app assertion failures instead of masking them with a retry.
