@@ -4,7 +4,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.OptIn
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -26,14 +25,12 @@ internal class VideoKeyScrubber(
     private val frameStep: Boolean = false,
     private val canDoubleTap: (Int) -> Boolean = { false },
 ) {
-    private class Gesture(val player: ExoPlayer, val keyCode: Int, val forward: Boolean) : Player.Listener {
+    private class Gesture(val player: ExoPlayer, val keyCode: Int, val forward: Boolean) {
         var motion: VideoScrubMotion? = null
         var resumePlayback = false
         var enabledScrubbingMode = false
         val holdStartMs = SystemClock.uptimeMillis() + HOLD_START_MS
-        val preview = VideoScrubPreviewQueue()
-
-        override fun onRenderedFirstFrame() = preview.onFrameRendered()
+        val preview = VideoScrubPreviewTarget()
     }
 
     private val handler by lazy { Handler(Looper.getMainLooper()) }
@@ -110,9 +107,8 @@ internal class VideoKeyScrubber(
         gesture = null
         handler.removeCallbacks(tick)
         // Restore even if a page changed: the player may be retained for the previous clip.
-        if (active?.motion != null && !active.player.isReleased) {
-            active.player.removeListener(active)
-            if (active.enabledScrubbingMode) active.player.setScrubbingModeEnabled(false)
+        if (active?.motion != null && active.enabledScrubbingMode && !active.player.isReleased) {
+            active.player.setScrubbingModeEnabled(false)
         }
     }
 
@@ -125,20 +121,16 @@ internal class VideoKeyScrubber(
             clearDoubleTap()
             active.resumePlayback = player.playWhenReady && !frameStep
             player.pause()
-            player.addListener(active)
-            // Media3 can avoid unnecessary decoder flushes during a short burst of exact seeks.
+            // Media3 owns the in-flight seek and coalesces newer targets until a frame is ready.
             active.enabledScrubbingMode = !player.isScrubbingModeEnabled
             if (active.enabledScrubbingMode) player.setScrubbingModeEnabled(true)
         }
         val now = SystemClock.uptimeMillis()
         motion.advance(now - active.holdStartMs)?.let { target ->
             val cadence = VideoFrameStep(player.videoFormat?.frameRate ?: Float.NaN)
-            active.preview.offer(cadence.previewTarget(target, player.reviewDuration()))
+            active.preview.next(cadence.previewTarget(target, player.reviewDuration()))?.let(player::seekForReview)
             onTarget(target)
         }
-        // Retry the newest target even when motion has reached the clip boundary. Never let
-        // a newer request interrupt a preview still decoding unless the acknowledgement timed out.
-        active.preview.next(now, player.playbackState == Player.STATE_READY)?.let(player::seekForReview)
         onInteraction()
     }
 

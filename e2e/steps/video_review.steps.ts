@@ -286,13 +286,21 @@ async function sampleHeldFrames(key: string, durationMs: number): Promise<number
   })
   const start = Date.now()
   const frames: number[] = []
+  const sampleTimes: number[] = []
+  let captures = 0
   // Stop sampling before key-up: the final exact seek is not an intermediate preview.
   while (Date.now() - start < durationMs - 150) {
+    const captureStarted = Date.now()
     const frame = renderedFrame()
-    if (frame !== undefined && frames.at(-1) !== frame) frames.push(frame)
+    captures++
+    sampleTimes.push(Date.now() - captureStarted)
+    if (Date.now() - start < durationMs && frame !== undefined && frames.at(-1) !== frame) {
+      frames.push(frame)
+    }
     await new Promise(resolve => setTimeout(resolve, 80))
   }
   assert.equal(await completed, 0, 'The remote hold injection failed')
+  log(`hold captures: ${captures}, capture times: ${sampleTimes.join(',')}ms, frame sequence: ${frames.join(',')}`)
   return frames
 }
 
