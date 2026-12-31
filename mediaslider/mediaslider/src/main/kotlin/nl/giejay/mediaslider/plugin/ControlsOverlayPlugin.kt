@@ -118,6 +118,10 @@ class ControlsOverlayPlugin(
         syncBarState()
     }
 
+    override fun onPageSelected(context: SliderViewPluginContext, sliderItemIndex: Int) {
+        videoReviewControls.discardScrub()
+    }
+
     override fun onConfigureController(context: ControllerPluginContext) {
         currentConfig = context.config
         currentController = context.controller
@@ -263,6 +267,7 @@ class ControlsOverlayPlugin(
     }
 
     fun hideControls() {
+        videoReviewControls.finishScrub()
         autoHide?.cancel()
         stopVideoPolling()
         views?.rootContainer?.visibility = View.GONE

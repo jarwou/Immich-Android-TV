@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { Given, Then, When } from '@cucumber/cucumber'
 import { adb } from '@giejay/android-e2e-runner/adb'
 import { Key } from '@giejay/android-e2e-runner/keys'
-import { byTagMatching, dpadSelect, eventually, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
+import { byTagMatching, dpadSelect, eventually, holdKey, moveFocusTo, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { log } from '@giejay/android-e2e-runner/log'
 import { seedReviewVideoAlbum } from '../support/videos.js'
+import { captureScreenPixels } from '../support/screen_pixels.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const control = (id: string) => byTagMatching(`.*:id/${id}`)
@@ -21,9 +22,9 @@ async function positionMs(): Promise<number> {
   return (Number(match[1]) * 60 + Number(match[2])) * 1000 + Number(match[3]) * 100
 }
 
-async function expectPosition(expected: number): Promise<void> {
+async function expectPosition(expected: number, tolerance = 100): Promise<void> {
   await eventually(`video position near ${expected} ms`, async () => {
-    return Math.abs(await positionMs() - expected) <= 100
+    return Math.abs(await positionMs() - expected) <= tolerance
   }, 8_000)
 }
 
@@ -62,18 +63,72 @@ When('I cycle the playback speed to {string}', async (expected: string) => {
   }, 5_000)
 })
 
-Then('the seek bar moves forward and backward by half a second while paused', async () => {
-  // The focus is on the speed pill. Up opens the seek bar, whose Android key increment is one tick.
-  await pressKey(Key.Up)
-  await eventually('seek bar has focus', async () => await $(seek).getAttribute('focused') === 'true', 3_000)
-  await pressKey(Key.Right)
-  await browser.pause(1_000)
-  // The first seek snaps the arbitrary paused time onto a half-second grid.
-  const start = await positionMs()
-  await pressKey(Key.Right)
-  await expectPosition(start + 500)
-  await pressKey(Key.Left)
-  await expectPosition(start)
+Then('the seek bar moves forward and backward by {int} milliseconds while paused', { timeout: 60_000 },
+  async (step: number) => {
+    await moveFocusTo(seek)
+    await pressKey(Key.Right)
+    const start = await settledPausedPosition()
+    const tolerance = step === 100 ? 0 : 100
+    // Check each tap and cumulative position, rather than accepting a stationary clock within 100ms.
+    for (let i = 1; i <= 3; i++) {
+      await pressKey(Key.Right)
+      await expectPosition(start + i * step, tolerance)
+    }
+    for (let i = 2; i >= 0; i--) {
+      await pressKey(Key.Left)
+      await expectPosition(start + i * step, tolerance)
+    }
+  },
+)
+
+async function expectVideoColour(expected: 'blue' | 'orange'): Promise<void> {
+  await eventually(`the paused video renders the ${expected} colour state`, async () => {
+    const screen = captureScreenPixels()
+    const top = screen.at(0.45, 0.35)
+    const bottom = screen.at(0.45, 0.65)
+    return expected === 'blue'
+      ? top.b - top.r > 80 && bottom.r - bottom.b > 80
+      : top.r - top.b > 80 && bottom.b - bottom.r > 80
+  }, 12_000)
+}
+
+Then('fine scrubbing crosses a colour transition accurately in both directions', { timeout: 120_000 }, async () => {
+  await moveFocusTo(seek)
+  const initial = await settledPausedPosition()
+  // The live fixture switches from blue to orange at 3s. Seek into both sides
+  // using actual remote presses: a label alone cannot prove a frame was decoded.
+  const target = 2_700
+  const taps = Math.round((target - initial) / 100)
+  assert.ok(Math.abs(taps) <= 140, `Unexpected review clip position: ${initial}ms`)
+  for (let i = 0; i < Math.abs(taps); i++) {
+    await pressKey(taps >= 0 ? Key.Right : Key.Left)
+    await expectPosition(initial + Math.sign(taps) * (i + 1) * 100, 0)
+  }
+  await expectPosition(target, 0)
+  await expectVideoColour('blue')
+  for (let i = 1; i <= 6; i++) {
+    await pressKey(Key.Right)
+    await expectPosition(target + i * 100, 0)
+  }
+  await expectVideoColour('orange')
+  for (let i = 5; i >= 0; i--) {
+    await pressKey(Key.Left)
+    await expectPosition(target + i * 100, 0)
+  }
+  await expectVideoColour('blue')
+})
+
+Then('holding the seek bar arrows moves the video and leaves it paused', { timeout: 45_000 }, async () => {
+  await moveFocusTo(seek)
+  const start = await settledPausedPosition()
+  await holdKey(Key.Right)
+  const forward = await settledPausedPosition()
+  assert.ok(forward > start, `Forward hold did not move: ${start} -> ${forward}ms`)
+  await holdKey(Key.Left)
+  const backward = await settledPausedPosition()
+  assert.ok(backward < forward, `Reverse hold did not move: ${forward} -> ${backward}ms`)
+  assert.equal(await $(play).getAttribute('content-desc'), 'Play')
+  assert.equal(await $(seek).getAttribute('focused'), 'true')
 })
 
 // A play/pause icon changes immediately, while the displayed clock updates on its own poll.
@@ -94,21 +149,24 @@ async function settledPausedPosition(): Promise<number> {
   return latest
 }
 
-Then('the remote D-pad moves forward and backward by half a second while paused', async () => {
-  const start = await settledPausedPosition()
-  await pressKey(Key.Back)
-  await pressKey(Key.Right)
-  await browser.pause(400)
-  await pressKey(Key.Center)
-  await waitForVisible(pos, 5_000)
-  await expectPosition(start + 500)
-  await pressKey(Key.Back)
-  await pressKey(Key.Left)
-  await browser.pause(400)
-  await pressKey(Key.Center)
-  await waitForVisible(pos, 5_000)
-  await expectPosition(start)
-})
+Then('the remote D-pad moves forward and backward by {int} milliseconds while paused', { timeout: 45_000 },
+  async (step: number) => {
+    const start = await settledPausedPosition()
+    const tolerance = step === 100 ? 0 : 100
+    await pressKey(Key.Back)
+    await pressKey(Key.Right)
+    await browser.pause(400)
+    await pressKey(Key.Center)
+    await waitForVisible(pos, 5_000)
+    await expectPosition(start + step, tolerance)
+    await pressKey(Key.Back)
+    await pressKey(Key.Left)
+    await browser.pause(400)
+    await pressKey(Key.Center)
+    await waitForVisible(pos, 5_000)
+    await expectPosition(start, tolerance)
+  },
+)
 
 Then('video playback advances at about {float} times normal speed', async (multiplier: number) => {
   const start = await positionMs()

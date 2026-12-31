@@ -137,7 +137,7 @@ object PreferenceManager {
         val onRequestPlugin = if (overlayOnRequest) OnRequestOverlayPlugin(overlayPlugin) else null
         val remoteControlsPlugin = MediaRemoteControlsKeyEventPlugin()
         return EnabledSliderPlugins(
-            controllerPlugins = listOf(onRequestPlugin ?: overlayPlugin),
+            controllerPlugins = listOf(onRequestPlugin ?: overlayPlugin, remoteControlsPlugin),
             viewPlugins = listOf(onRequestPlugin ?: overlayPlugin),
             keyEventPlugins = listOfNotNull(onRequestPlugin, remoteControlsPlugin),
         )

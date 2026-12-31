@@ -3,6 +3,7 @@ package nl.giejay.mediaslider.plugin
 import java.util.Locale
 
 internal const val VIDEO_SEEK_STEP_MS = 500L
+internal const val VIDEO_FINE_SEEK_STEP_MS = 100L
 private const val MILLIS_PER_SECOND = 1_000L
 private const val SECONDS_PER_MINUTE = 60L
 private const val MILLIS_PER_TENTH = 100L
@@ -17,6 +18,8 @@ internal enum class VideoReviewSpeed(val multiplier: Float) {
     HALF(HALF_SPEED),
     QUARTER(QUARTER_SPEED);
 
+    val seekStepMs: Long get() = if (this == NORMAL) VIDEO_SEEK_STEP_MS else VIDEO_FINE_SEEK_STEP_MS
+
     fun next(): VideoReviewSpeed = entries[(ordinal + 1) % entries.size]
 
     companion object {
@@ -25,15 +28,15 @@ internal enum class VideoReviewSpeed(val multiplier: Float) {
     }
 }
 
-internal fun videoSeekTick(positionMs: Long): Int =
-    (positionMs.coerceAtLeast(0L) / VIDEO_SEEK_STEP_MS).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+internal fun videoSeekTick(positionMs: Long, stepMs: Long = VIDEO_SEEK_STEP_MS): Int =
+    (positionMs.coerceAtLeast(0L) / stepMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
-internal fun videoSeekMax(durationMs: Long): Int =
-    videoSeekTick(durationMs.coerceAtMost(Long.MAX_VALUE - VIDEO_SEEK_STEP_MS) + VIDEO_SEEK_STEP_MS - 1)
+internal fun videoSeekMax(durationMs: Long, stepMs: Long = VIDEO_SEEK_STEP_MS): Int =
+    videoSeekTick(durationMs.coerceAtMost(Long.MAX_VALUE - stepMs) + stepMs - 1, stepMs)
         .coerceAtLeast(1)
 
-internal fun videoSeekPosition(tick: Int, durationMs: Long): Long =
-    (tick.toLong().coerceAtLeast(0L) * VIDEO_SEEK_STEP_MS).coerceAtMost(durationMs.coerceAtLeast(0L))
+internal fun videoSeekPosition(tick: Int, durationMs: Long, stepMs: Long = VIDEO_SEEK_STEP_MS): Long =
+    (tick.toLong().coerceAtLeast(0L) * stepMs).coerceAtMost(durationMs.coerceAtLeast(0L))
 
 internal fun formatReviewTime(ms: Long, locale: Locale = Locale.getDefault()): String {
     val position = ms.coerceAtLeast(0L)

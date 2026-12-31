@@ -1,6 +1,6 @@
 Feature: Slow motion and fine video scrubbing
 
-  Scenario: Review a 4K60 live-transcoded clip at half and quarter speed with half-second scrubbing
+  Scenario: Review a 4K60 live-transcoded clip with adaptive precision and accelerating scrubbing
     Given the Immich test server has 1080p live video enabled without offline transcoding
     And the Immich test server has an album "4K60 Review" containing a 4K 60 fps test clip
     And the server can supply an HLS playlist for the seeded video
@@ -22,15 +22,20 @@ Feature: Slow motion and fine video scrubbing
     And I wait for the live 1080p review clip to start
     And I open the slideshow controls bar
     And I pause the review video
-    And I cycle the playback speed to "0.5×"
-    Then the seek bar moves forward and backward by half a second while paused
+    Then the seek bar moves forward and backward by 500 milliseconds while paused
+    And the remote D-pad moves forward and backward by 500 milliseconds while paused
+    When I cycle the playback speed to "0.5×"
+    Then the seek bar moves forward and backward by 100 milliseconds while paused
+    And fine scrubbing crosses a colour transition accurately in both directions
+    And holding the seek bar arrows moves the video and leaves it paused
     And the centre button toggles playback while the seek bar stays focused
-    And the remote D-pad moves forward and backward by half a second while paused
+    And the remote D-pad moves forward and backward by 100 milliseconds while paused
     When I resume the review video
     Then video playback advances at about 0.5 times normal speed
     When I pause the review video
     And I cycle the playback speed to "0.25×"
-    And I resume the review video
+    Then the seek bar moves forward and backward by 100 milliseconds while paused
+    When I resume the review video
     Then video playback advances at about 0.25 times normal speed
     When I pause the review video
     And I cycle the playback speed to "1×"

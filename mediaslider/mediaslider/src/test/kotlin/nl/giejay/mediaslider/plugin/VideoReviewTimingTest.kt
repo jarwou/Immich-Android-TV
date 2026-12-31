@@ -24,6 +24,18 @@ class VideoReviewTimingTest {
     }
 
     @Test
+    fun slowMotionUsesTenthsWhileNormalSpeedRetainsHalfSeconds() {
+        assertThat(VideoReviewSpeed.NORMAL.seekStepMs).isEqualTo(500L)
+        assertThat(VideoReviewSpeed.HALF.seekStepMs).isEqualTo(100L)
+        assertThat(VideoReviewSpeed.QUARTER.seekStepMs).isEqualTo(100L)
+        val step = VideoReviewSpeed.HALF.seekStepMs
+        assertThat(videoSeekTick(2_300, step)).isEqualTo(23)
+        assertThat(videoSeekMax(2_250, step)).isEqualTo(23)
+        assertThat(videoSeekPosition(22, 2_250, step)).isEqualTo(2_200L)
+        assertThat(videoSeekPosition(23, 2_250, step)).isEqualTo(2_250L)
+    }
+
+    @Test
     fun displaysFractionalSecondsSoReviewersCanSeeTheSeekStep() {
         assertThat(formatReviewTime(62_500, Locale.US)).isEqualTo("1:02.5")
     }

@@ -13,8 +13,9 @@ internal class VideoReviewControls(
     private val onScrubStart: () -> Unit,
     private val onInteraction: () -> Unit,
 ) {
-    private var isSeeking = false
+    private var touchPlayer: ExoPlayer? = null
     private var selectedSpeed = VideoReviewSpeed.NORMAL
+    private var keyScrubber: VideoKeyScrubber? = null
 
     fun bind(views: ControlsBarViews, allowSeekBarPlayPause: Boolean) {
         views.speedButton.setOnClickListener {
@@ -26,38 +27,74 @@ internal class VideoReviewControls(
             }
             onInteraction()
         }
+        keyScrubber?.discard()
+        val scrubber = VideoKeyScrubber(
+            currentPlayer = currentPlayer,
+            onTarget = { position -> updatePosition(views, position) },
+            onInteraction = onInteraction,
+        )
+        keyScrubber = scrubber
         views.seekBar.setOnSeekBarChangeListener(seekListener(views))
-        if (allowSeekBarPlayPause) {
-            views.seekBar.setOnKeyListener { _, keyCode, event ->
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                            views.playPauseButton.performClick()
-                        }
-                        true
-                    }
-                    else -> false
-                }
-            }
+        val previousFocusListener = views.seekBar.onFocusChangeListener
+        views.seekBar.setOnFocusChangeListener { view, focused ->
+            previousFocusListener?.onFocusChange(view, focused)
+            if (!focused) scrubber.finishHold()
         }
+        views.seekBar.setOnKeyListener { _, _, event ->
+            handleSeekBarKey(views, scrubber, event, allowSeekBarPlayPause)
+        }
+    }
+
+    private fun handleSeekBarKey(
+        views: ControlsBarViews,
+        scrubber: VideoKeyScrubber,
+        event: KeyEvent,
+        allowPlayPause: Boolean,
+    ): Boolean = when (event.keyCode) {
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> when (event.action) {
+            KeyEvent.ACTION_DOWN -> scrubber.keyDown(
+                event.keyCode, event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, event.repeatCount > 0,
+            )
+            KeyEvent.ACTION_UP -> scrubber.keyUp(event.keyCode, event.isCanceled)
+            else -> false
+        }
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+            if (allowPlayPause && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                scrubber.finishHold()
+                views.playPauseButton.performClick()
+            }
+            allowPlayPause
+        }
+        else -> false
     }
 
     /** New players start at 1×; retain the selected speed for the lifetime of this viewer. */
     fun applySelectedSpeed() {
+        keyScrubber?.discardIfPlayerChanged()
         val player = currentPlayer() ?: return
         if (player.playbackParameters.speed != selectedSpeed.multiplier) {
             player.setPlaybackSpeed(selectedSpeed.multiplier)
         }
     }
 
+    fun finishScrub() {
+        keyScrubber?.finishHold()
+    }
+
+    fun discardScrub() {
+        keyScrubber?.discard()
+        touchPlayer = null
+    }
+
     fun reset() {
-        isSeeking = false
+        discardScrub()
+        keyScrubber = null
         selectedSpeed = VideoReviewSpeed.NORMAL
     }
 
     fun update(views: ControlsBarViews) {
         val player = currentPlayer() ?: return
-        val speed = VideoReviewSpeed.from(player.playbackParameters.speed)
+        val speed = player.reviewSpeed()
         val label = when (speed) {
             VideoReviewSpeed.NORMAL -> R.string.slider_speed_normal
             VideoReviewSpeed.HALF -> R.string.slider_speed_half
@@ -70,17 +107,22 @@ internal class VideoReviewControls(
         if (views.speedButton.contentDescription != speedDescription) {
             views.speedButton.contentDescription = speedDescription
         }
-        val duration = player.contentDuration
-        if (duration <= 0L) return
-        val position = player.currentPosition.coerceIn(0L, duration)
-        if (!isSeeking) {
-            val max = videoSeekMax(duration)
-            if (views.seekBar.max != max) views.seekBar.max = max
-            // Android's default key increment is a percentage of the entire duration.
-            views.seekBar.keyProgressIncrement = 1
-            val progress = if (position == duration) max else videoSeekTick(position)
-            if (views.seekBar.progress != progress) views.seekBar.progress = progress
+        if (touchPlayer !== player) {
+            updatePosition(views, keyScrubber?.targetPositionMs ?: player.currentPosition)
         }
+    }
+
+    private fun updatePosition(views: ControlsBarViews, positionMs: Long) {
+        val player = currentPlayer() ?: return
+        val duration = player.reviewDuration()
+        if (duration <= 0L) return
+        val position = positionMs.coerceIn(0L, duration)
+        val step = player.reviewSpeed().seekStepMs
+        val max = videoSeekMax(duration, step)
+        if (views.seekBar.max != max) views.seekBar.max = max
+        views.seekBar.keyProgressIncrement = 1
+        val progress = if (position == duration) max else videoSeekTick(position, step)
+        if (views.seekBar.progress != progress) views.seekBar.progress = progress
         views.positionText.setReviewText(formatReviewTime(position))
         views.durationText.setReviewText(formatReviewTime(duration))
     }
@@ -93,22 +135,33 @@ internal class VideoReviewControls(
     private fun seekListener(views: ControlsBarViews): SeekBar.OnSeekBarChangeListener =
         object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(seekBar: SeekBar) {
-                isSeeking = true
+                keyScrubber?.finishHold()
+                touchPlayer = currentPlayer()
                 onScrubStart()
             }
 
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    currentPlayer()?.let { player ->
-                        val duration = player.contentDuration
-                        if (duration > 0L) player.seekTo(videoSeekPosition(progress, duration))
-                    }
-                    onInteraction()
+                if (!fromUser) return
+                currentPlayer()?.let { player ->
+                    val duration = player.reviewDuration()
+                    if (duration <= 0L) return@let
+                    val target = videoSeekPosition(progress, duration, player.reviewSpeed().seekStepMs)
+                    // A touch drag issues only one exact seek at release; accessibility taps still seek immediately.
+                    if (touchPlayer == null) player.seekForReview(target)
+                    views.positionText.setReviewText(formatReviewTime(target))
                 }
+                onInteraction()
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {
-                isSeeking = false
+                val player = touchPlayer
+                touchPlayer = null
+                if (player != null && currentPlayer() === player && player.reviewDuration() > 0L) {
+                    val target = videoSeekPosition(
+                        seekBar.progress, player.reviewDuration(), player.reviewSpeed().seekStepMs,
+                    )
+                    player.seekForReview(target)
+                }
                 update(views)
                 onInteraction()
             }
