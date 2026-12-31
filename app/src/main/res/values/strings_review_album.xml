@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_album_title">Add to album</string>
+    <string name="review_album_hint">Choose an album to keep this clip and advance to the next one.</string>
+    <string name="review_album_search">Search albums</string>
+    <string name="review_album_empty">No matching albums</string>
+    <string name="review_album_cancel">Cancel</string>
+    <string name="review_album_saved">In album: %1$s</string>
+</resources>

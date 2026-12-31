@@ -179,7 +179,7 @@
     <string name="correct_vertical_video_colors">Corregir los colores de los vídeos verticales</string>
     <string name="correct_vertical_video_colors_desc">Actívalo si los vídeos verticales tienen colores incorrectos, como un cielo naranja. Déjalo desactivado si se ven bien.</string>
     <string name="dpad_seek_in_video">Moverse por el vídeo con la cruceta</string>
-    <string name="dpad_seek_in_video_desc">Izquierda/derecha avanza o retrocede unos 10 s en el vídeo en lugar de cambiar de elemento. Los botones de avance y retroceso rápido del mando siempre se mueven por el vídeo. Desactivado de forma predeterminada.</string>
+    <string name="dpad_seek_in_video_desc">Izquierda/derecha desplaza el vídeo 0,5 segundos en lugar de cambiar de elemento. Los botones de avance y retroceso del mando siempre desplazan el vídeo. Mantén pulsado para buscar rápidamente. Desactivado por defecto.</string>
     <string name="load_edited_photo">Cargar fotos editadas</string>
     <string name="load_edited_photo_desc">Carga la versión editada de las fotos en lugar de la original</string>
     <string name="zoom_scroll_panoramas">Efecto de zoom y desplazamiento</string>
@@ -663,4 +663,14 @@
     <string name="server_check_not_immich">Esta dirección respondió, pero no como un servidor Immich. Usa la dirección del servidor sin ruta, por ejemplo https://immich.example.org</string>
     <string name="server_check_http_error">El servidor respondió a /api/server/ping con el error %1$d. Revisa la dirección y tu proxy inverso.</string>
     <string name="server_check_unreachable">No se pudo conectar con el servidor. Revisa la dirección, tu red y el ajuste de verificación SSL.</string>
+    <string name="live_video">Preferir la transcodificación de vídeo en tiempo real</string>
+    <string name="live_video_desc">Usa la transmisión HLS en tiempo real de Immich si está disponible. Si falla, vuelve a la reproducción normal. Forzar el vídeo original tiene prioridad.</string>
+    <string name="trash_clip_success">Movido a la papelera</string>
+    <string name="trash_clip_failed">No se pudo mover el clip a la papelera. Comprueba la papelera del servidor y los permisos de la clave API.</string>
+    <string name="review_album_title">Añadir al álbum</string>
+    <string name="review_album_hint">Elige un álbum para guardar este clip y pasar al siguiente.</string>
+    <string name="review_album_search">Buscar álbumes</string>
+    <string name="review_album_empty">No hay álbumes coincidentes</string>
+    <string name="review_album_cancel">Cancelar</string>
+    <string name="review_album_saved">En el álbum: %1$s</string>
 </resources>

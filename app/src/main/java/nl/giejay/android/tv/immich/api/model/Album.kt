@@ -25,4 +25,5 @@ data class Album(
     val assetCount: Int = 0,
     val shared: Boolean = false,
     val owner: AlbumOwner? = null,
+    val isPinned: Boolean = false,
 )

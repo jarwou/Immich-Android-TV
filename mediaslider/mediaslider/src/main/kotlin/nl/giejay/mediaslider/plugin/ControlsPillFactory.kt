@@ -34,6 +34,9 @@ private val NEXT = PillButtonSpec(
 private val PLAY_PAUSE = PillButtonSpec(
     R.id.slider_ctrl_play_pause, R.drawable.ic_slider_play, "slider_ctrl_play_pause", R.string.media_play,
 )
+private val SPEED = PillButtonSpec(
+    R.id.slider_ctrl_speed, R.drawable.ic_slider_speed, "slider_ctrl_speed", R.string.slider_controls_speed,
+)
 private val MUTE = PillButtonSpec(
     R.id.slider_ctrl_mute, R.drawable.ic_slider_unmute, "slider_ctrl_mute", R.string.media_mute,
 )
@@ -52,6 +55,13 @@ private val DETAILS = PillButtonSpec(
 private val FAVORITE = PillButtonSpec(
     R.id.slider_ctrl_favorite, R.drawable.ic_favorite_border, "slider_ctrl_favorite", R.string.favorite,
 )
+private val ALBUM_REVIEW = PillButtonSpec(
+    R.id.slider_ctrl_album_review, R.drawable.ic_slider_album_add,
+    "slider_ctrl_album_review", R.string.slider_controls_album_review,
+)
+private val TRASH = PillButtonSpec(
+    R.id.slider_ctrl_trash, R.drawable.ic_slider_trash, "slider_ctrl_trash", R.string.slider_controls_trash,
+)
 private val OVERLAY = PillButtonSpec(
     R.id.slider_ctrl_overlay, R.drawable.ic_slider_overlay, "slider_ctrl_overlay", R.string.slider_controls_overlay,
 )
@@ -68,6 +78,8 @@ internal class ControlsBarViews(
     val slideshowGroup: SlideshowGroup,
     val playPauseButton: LinearLayout,
     val playPauseIcon: ImageView,
+    val speedButton: LinearLayout,
+    val speedLabel: TextView,
     val muteButton: LinearLayout,
     val muteIcon: ImageView,
     val externalPlayerButton: LinearLayout,
@@ -79,6 +91,8 @@ internal class ControlsBarViews(
     val favoriteButton: LinearLayout,
     val favoriteIcon: ImageView,
     val overlayButton: LinearLayout,
+    val trashButton: LinearLayout,
+    val albumReviewButton: LinearLayout,
     val progressTrack: FrameLayout,
     val progressFill: View,
 )
@@ -103,11 +117,7 @@ internal object ControlsPillFactory {
 
         val pillBar = buildPillBar(context, style)
         root.addView(pillBar)
-        val fill = View(context)
-        val track = FrameLayout(context).apply {
-            visibility = View.GONE
-            addView(fill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
-        }
+        val (track, fill) = buildProgressTrack(context)
 
         val buttons = PillButtonFactory(context, style, onInteraction)
         val previous = pillBar.addButton(buttons.iconButton(PREVIOUS))
@@ -116,15 +126,14 @@ internal object ControlsPillFactory {
         val slideshowGroup = SlideshowGroup(context, style, buttons)
         pillBar.addView(slideshowGroup.root)
         addDivider(context, pillBar)
-        val playPause = pillBar.addButton(buttons.labeledButton(PLAY_PAUSE, R.string.slider_controls_video))
-        val mute = pillBar.addButton(buttons.iconButton(MUTE))
-        val external = pillBar.addButton(buttons.iconButton(EXTERNAL))
-        val videoDivider = addDivider(context, pillBar)
+        val video = buildVideoButtons(context, pillBar, buttons)
         val interval = pillBar.addButton(buttons.labeledButton(INTERVAL))
         val shuffle = pillBar.addButton(buttons.labeledButton(SHUFFLE))
         val details = pillBar.addButton(buttons.labeledButton(DETAILS))
         val favorite = pillBar.addButton(buttons.iconButton(FAVORITE))
         val overlay = pillBar.addButton(buttons.labeledButton(OVERLAY))
+        val albumReview = pillBar.addHiddenButton(buttons.iconButton(ALBUM_REVIEW))
+        val trash = pillBar.addHiddenButton(buttons.iconButton(TRASH))
 
         return ControlsBarViews(
             rootContainer = root,
@@ -136,12 +145,14 @@ internal object ControlsPillFactory {
             previousButton = previous.view,
             nextButton = next.view,
             slideshowGroup = slideshowGroup,
-            playPauseButton = playPause.view,
-            playPauseIcon = playPause.icon,
-            muteButton = mute.view,
-            muteIcon = mute.icon,
-            externalPlayerButton = external.view,
-            videoDivider = videoDivider,
+            playPauseButton = video.playPause.view,
+            playPauseIcon = video.playPause.icon,
+            speedButton = video.speed.view,
+            speedLabel = checkNotNull(video.speed.label),
+            muteButton = video.mute.view,
+            muteIcon = video.mute.icon,
+            externalPlayerButton = video.external.view,
+            videoDivider = video.divider,
             intervalButton = interval.view,
             intervalLabel = checkNotNull(interval.label),
             shuffleButton = shuffle.view,
@@ -149,9 +160,40 @@ internal object ControlsPillFactory {
             favoriteButton = favorite.view,
             favoriteIcon = favorite.icon,
             overlayButton = overlay.view,
+            trashButton = trash.view,
+            albumReviewButton = albumReview.view,
             progressTrack = track,
             progressFill = fill,
         )
+    }
+
+    private fun buildVideoButtons(
+        context: Context,
+        pillBar: LinearLayout,
+        buttons: PillButtonFactory,
+    ): VideoButtons {
+        val playPause = pillBar.addButton(buttons.labeledButton(PLAY_PAUSE, R.string.slider_controls_video))
+        val speed = pillBar.addButton(buttons.labeledButton(SPEED, R.string.slider_speed_normal))
+        val mute = pillBar.addButton(buttons.iconButton(MUTE))
+        val external = pillBar.addButton(buttons.iconButton(EXTERNAL))
+        return VideoButtons(playPause, speed, mute, external, addDivider(context, pillBar))
+    }
+
+    private data class VideoButtons(
+        val playPause: PillButton,
+        val speed: PillButton,
+        val mute: PillButton,
+        val external: PillButton,
+        val divider: View,
+    )
+
+    private fun buildProgressTrack(context: Context): Pair<FrameLayout, View> {
+        val fill = View(context)
+        val track = FrameLayout(context).apply {
+            visibility = View.GONE
+            addView(fill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        return track to fill
     }
 
     private fun buildPillBar(context: Context, style: SliderStyle) = LinearLayout(context).apply {
@@ -172,6 +214,9 @@ internal object ControlsPillFactory {
         return button
     }
 
+    private fun LinearLayout.addHiddenButton(button: PillButton): PillButton =
+        addButton(button).also { it.view.visibility = View.GONE }
+
     fun applyStyle(views: ControlsBarViews, style: SliderStyle, isShuffleActive: Boolean, isFavorite: Boolean) {
         views.glassPillBar.background = glassBackground(views.glassPillBar.context, style)
         views.progressTrack.setBackgroundColor(ColorUtils.setAlphaComponent(style.primaryTextColor, TRACK_ALPHA))
@@ -181,11 +226,14 @@ internal object ControlsPillFactory {
             views.previousButton,
             views.nextButton,
             views.playPauseButton,
+            views.speedButton,
             views.muteButton,
             views.externalPlayerButton,
             views.intervalButton,
             views.detailsButton,
             views.overlayButton,
+            views.trashButton,
+            views.albumReviewButton,
         ).forEach { it.background = pillDrawable(it.context, style) }
 
         views.shuffleButton.background = pillDrawable(views.shuffleButton.context, style, isShuffleActive)
@@ -215,11 +263,12 @@ internal object ControlsPillFactory {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = context.dp(LABEL_GAP_DP) }
         }
-        val posText = barText(context, style, "0:00")
-        val durText = barText(context, style, "0:00")
+        val posText = barText(context, style, "0:00.0").apply { id = R.id.slider_video_position }
+        val durText = barText(context, style, "0:00.0").apply { id = R.id.slider_video_duration }
         val seekBar = SeekBar(context).apply {
             id = R.id.slider_ctrl_seekbar
             max = DEFAULT_SEEK_MAX
+            keyProgressIncrement = 1
             isFocusable = true
             isFocusableInTouchMode = false
             progressTintList = ColorStateList.valueOf(style.accentColor)

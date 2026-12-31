@@ -15,6 +15,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.children
+import androidx.core.view.doOnNextLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -75,7 +76,15 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     protected val controller: MediaSliderController
     private var defaultExoFactory = DefaultHttpDataSource.Factory()
     private var pagerAdapter: ScreenSlidePagerAdapter? = null
+    private val videoPreloader by lazy {
+        SlideshowVideoPreloader(
+            mainHandler,
+            { mPager.videoPageAt(it) },
+            { defaultExoFactory },
+        )
+    }
     private var loading = false
+    private val trashedAssetIds = mutableSetOf<String>()
     private val ioScope = CoroutineScope(Job() + Dispatchers.IO)
     private val viewPlugins = mutableListOf<SliderViewPlugin>()
     private val viewPluginContext by lazy {
@@ -116,6 +125,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     override fun onDetachedFromWindow() {
         showSystemBars()
         super.onDetachedFromWindow()
+        if (isConfigReady) videoPreloader.cancel()
         if (isVolumeReceiverRegistered) {
             try {
                 context.unregisterReceiver(volumeReceiver)
@@ -135,6 +145,9 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     open fun loadMediaSliderView(config: MediaSliderConfiguration) {
         this.config = config
+        videoPreloader.cancel()
+        config.controllerPlugins = config.controllerPlugins.filterNot { it is SlideshowVideoPreloader } + videoPreloader
+        trashedAssetIds.clear()
         viewPlugins.clear()
         viewPlugins.addAll(config.viewPlugins)
 
@@ -215,53 +228,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
                         loading = false
                     }
                 }
-                controller.stopPlayer()
-                if (sliderItemIndex != mPager.currentItem) {
-                    return
-                }
-                val sliderItem = config.items[sliderItemIndex]
-                val mainItem = sliderItem.mainItem
-
-                viewPlugins.forEach { plugin ->
-                    plugin.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
-                }
-
-                config.onAssetSelected(sliderItem)
-
-                if (sliderItem.type == SliderItemType.VIDEO) {
-                    val viewTag = mPager.findViewWithTag<ExoPlayerView>("view$sliderItemIndex") ?: return
-                    if (!viewTag.isReady()) {
-                        Timber.e("Player is not initialized properly, cannot play video.")
-                        Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG).show()
-                        return
-                    }
-                    val player = viewTag.getPlayer()!!
-                    controller.setCurrentPlayer(player)
-                    player.seekTo(0, 0)
-                    if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
-                        prepareMedia(sliderItem.url!!, player, defaultExoFactory)
-                    }
-                    if (!config.playback.isVideoSoundEnable) {
-                        player.volume = 0f
-                    }
-                    player.playWhenReady = true
-                    controller.configureController(sliderItem, sliderItemIndex)
-                } else {
-                    controller.setCurrentPlayer(null)
-                    controller.configureController(sliderItem, sliderItemIndex)
-                    if (controller.slideShowPlaying) {
-                        controller.startTimerNextAsset()
-                        val viewTag = mPager.findViewWithTag<ViewGroup>("view$sliderItemIndex") ?: return
-                        val touchImageView = viewTag.children.first() as? TouchImageView
-                        if (touchImageView != null && config.effects.zoomAndScrollPanorama) {
-                            if (config.playback.interval >= 10 && mainItem.isPanorama) {
-                                touchImageView.zoomAndScrollPanorama(config, sliderItem)
-                            } else if (!mainItem.isPanorama) {
-                                touchImageView.zoomAndPanEffect(config, sliderItem)
-                            }
-                        }
-                    }
-                }
+                settlePage(sliderItemIndex)
             }
 
             override fun onPageSelected(i: Int) {
@@ -276,6 +243,65 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         // Register the listener before selecting the start page so the first asset
         // still gets onPageSelected / onPageSettled (metadata, date overlay, etc.).
         setStartPosition()
+    }
+
+    private fun settlePage(sliderItemIndex: Int) {
+        val selected = mPager.currentItem
+        if (sliderItemIndex == selected && controller.slideShowPlaying &&
+            videoPreloader.pages.isActive(selected, mPager.videoPageAt(selected))
+        ) return
+        videoPreloader.pages.leavePage(selected, controller.slideShowPlaying)
+        controller.stopPlayer()
+        if (sliderItemIndex == selected) {
+            val sliderItem = config.items.getOrNull(sliderItemIndex) ?: return
+            viewPlugins.forEach {
+                it.onPageSettled(viewPluginContext, config, sliderItem, sliderItemIndex, mainHandler)
+            }
+            config.onAssetSelected(sliderItem)
+            if (sliderItem.type == SliderItemType.VIDEO) {
+                settleVideoPage(sliderItem, sliderItemIndex)
+            } else {
+                settleImagePage(sliderItem, sliderItemIndex)
+            }
+        }
+    }
+
+    private fun settleVideoPage(sliderItem: SliderItemViewHolder, index: Int) {
+        val viewTag = mPager.videoPageAt(index) ?: return
+        val player = viewTag.getPlayer()
+        if (!viewTag.isReady() || player == null) {
+            Timber.e("Player is not initialized properly, cannot play video.")
+            Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG)
+                .show()
+            return
+        }
+        controller.setCurrentPlayer(player)
+        val reused = videoPreloader.pages.activate(
+            index, viewTag, config.playback.preferLiveVideo && sliderItem.mainItem.liveVideoUrl != null,
+        )
+        if (!reused) player.seekTo(0, 0)
+        if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
+            viewTag.videoPlayback.prepare(sliderItem.mainItem, config.playback, defaultExoFactory, player)
+        }
+        if (!config.playback.isVideoSoundEnable) player.volume = 0f
+        player.playWhenReady = true
+        controller.configureController(sliderItem, index)
+    }
+
+    private fun settleImagePage(sliderItem: SliderItemViewHolder, index: Int) {
+        controller.setCurrentPlayer(null)
+        controller.configureController(sliderItem, index)
+        if (!controller.slideShowPlaying) return
+        controller.startTimerNextAsset()
+        val viewTag = mPager.findViewWithTag<ViewGroup>("view$index")
+        val touchImageView = viewTag?.children?.firstOrNull() as? TouchImageView ?: return
+        if (config.effects.zoomAndScrollPanorama) {
+            if (config.playback.interval >= PANORAMA_MIN_INTERVAL_SECONDS && sliderItem.mainItem.isPanorama) {
+                touchImageView.zoomAndScrollPanorama(config, sliderItem)
+            } else if (!sliderItem.mainItem.isPanorama) {
+                touchImageView.zoomAndPanEffect(config, sliderItem)
+            }
+        }
     }
 
     fun onDestroy() {
@@ -293,7 +319,8 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     }
 
     private fun addItems(items: List<SliderItemViewHolder>) {
-        setItems(Lists.newArrayList(Iterables.concat(config.items, items)).distinct())
+        val untrashed = items.filterNot { it.mainItem.id in trashedAssetIds }
+        if (untrashed.isNotEmpty()) setItems(Lists.newArrayList(Iterables.concat(config.items, untrashed)).distinct())
     }
 
     fun setItems(items: List<SliderItemViewHolder>) {
@@ -305,6 +332,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             // Cancel any pending auto-advance to avoid timing races when new items arrive.
             controller.cancelNextAssetTimer()
         }
+        videoPreloader.cancel()
         config.items = items
         pagerAdapter!!.setItems(items)
         if (controller.slideShowPlaying && currentItemType() == SliderItemType.IMAGE) {
@@ -312,8 +340,67 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         }
     }
 
+    /** Remove only the clip acknowledged by the server, and keep the next clip at the same index. */
+    fun removeTrashedVideo(assetId: String): Boolean {
+        val removalIndex = config.items.indexOfFirst {
+            it.type == SliderItemType.VIDEO && it.mainItem.id == assetId
+        }
+        if (removalIndex == -1) return config.items.isNotEmpty()
+        trashedAssetIds.add(assetId)
+        val active = config.items.getOrNull(mPager.currentItem)
+        val remaining = config.items.filterNot { it.type == SliderItemType.VIDEO && it.mainItem.id == assetId }
+        return if (remaining.isEmpty()) {
+            controller.stopPlayer()
+            false
+        } else {
+            replaceRemovedClip(remaining, active, removalIndex)
+            true
+        }
+    }
+
+    private fun replaceRemovedClip(
+        remaining: List<SliderItemViewHolder>,
+        active: SliderItemViewHolder?,
+        removalIndex: Int,
+    ) {
+        val target = remaining.indexOfFirst { it === active }.takeIf { it >= 0 }
+            ?: removalIndex.coerceAtMost(remaining.lastIndex)
+        controller.stopPlayer()
+        controller.setCurrentPlayer(null)
+        setItems(remaining)
+        mPager.setCurrentItem(target, false)
+        mPager.doOnNextLayout {
+            if (mPager.currentItem == target && config.items.getOrNull(target) == remaining[target]) {
+                val nextPlayer = mPager.videoPageAt(target)?.getPlayer()
+                if (nextPlayer == null || controller.currentPlayer !== nextPlayer) settlePage(target)
+            }
+        }
+        mPager.requestLayout()
+    }
+
     protected fun currentItem(): SliderItemViewHolder = config.items[mPager.currentItem]
     protected fun currentItemType(): SliderItemType = currentItem().type
+
+    /** Suspend the active clip while choosing a review destination. */
+    fun pauseVideoForReview(): Boolean {
+        val player = controller.currentPlayer ?: return false
+        val wasPlaying = player.playWhenReady
+        player.pause()
+        return wasPlaying
+    }
+
+    /** Resume only after the review overlay is dismissed without assigning the clip. */
+    fun resumeVideoAfterReview() {
+        controller.currentPlayer?.play()
+    }
+
+    /** Advance only within the loaded review list, never wrap to its first clip. */
+    fun advanceAfterReview(assetId: String): Boolean {
+        val index = mPager.currentItem
+        if (config.items.getOrNull(index)?.mainItem?.id != assetId || index >= config.items.lastIndex) return false
+        controller.skipToNextAndRestartTimer()
+        return true
+    }
 
     fun currentSlideIndex(): Int = mPager.currentItem
 
@@ -325,10 +412,11 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     fun isControllerVisible(): Boolean = controller.isControllerVisible
 
     fun setExternalOverlayActive(active: Boolean) {
+        val wasActive = !mPager.isFocusable
         mPager.isFocusable = !active
         mPager.isFocusableInTouchMode = !active
         mPager.descendantFocusability = if (active) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        if (!active) controller.restorePagerFocus()
+        if (!active && wasActive) controller.restorePagerFocus()
     }
 
     fun shuffleItems() {
@@ -339,6 +427,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         val remaining = currentList.filterIndexed { idx, _ -> idx != currentIndex }.shuffled()
         val reordered = if (currentItem != null) listOf(currentItem) + remaining else currentList.shuffled()
         if (controller.slideShowPlaying) controller.cancelNextAssetTimer()
+        videoPreloader.cancel()
         config.items = reordered
         pagerAdapter?.setItems(reordered)
         config.playback = config.playback.copy(startPosition = 0)
@@ -358,12 +447,25 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     companion object {
         @SuppressLint("UnsafeOptInUsageError")
-        fun prepareMedia(mediaUrl: String, player: ExoPlayer, factory: DefaultHttpDataSource.Factory) {
-            val mediaUri = Uri.parse(mediaUrl)
-            val mediaItem = MediaItem.fromUri(mediaUri)
-            val mediaSource = ProgressiveMediaSource.Factory(factory).createMediaSource(mediaItem)
+        fun prepareMedia(
+            mediaUrl: String,
+            player: ExoPlayer,
+            factory: DefaultHttpDataSource.Factory,
+            liveVideo: Boolean = false,
+        ) {
+            val mediaItem = MediaItem.fromUri(Uri.parse(mediaUrl))
+            val mediaSource = if (liveVideo) {
+                // Immich can take up to 15 seconds to transcode a requested segment.
+                factory.setReadTimeoutMs(LIVE_VIDEO_READ_TIMEOUT_MS)
+                createImmichHlsMediaSource(factory, mediaItem)
+            } else {
+                ProgressiveMediaSource.Factory(factory).createMediaSource(mediaItem)
+            }
             player.setMediaSource(mediaSource, 0L)
             player.prepare()
         }
+
+        private const val LIVE_VIDEO_READ_TIMEOUT_MS = 30_000
+        private const val PANORAMA_MIN_INTERVAL_SECONDS = 10
     }
 }

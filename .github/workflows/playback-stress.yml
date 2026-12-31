@@ -1,0 +1,245 @@
+name: Immich TV 9.0.0 candidate
+
+on:
+  push:
+    branches: [test/v9-slideshow-preload]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build and verify version 9.0.0 candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      test_matrix: ${{ steps.test_matrix.outputs.matrix }}
+    steps:
+      - name: Select test matrix (full by default)
+        id: test_matrix
+        env:
+          PRELOAD_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[preload-only]') }}
+          ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
+          V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
+          FULL_MATRIX: >-
+            [
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"controls_auto_hide","segment_interval":0},
+              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
+              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
+              {"mode":"live","codec":"h264","resolution":480,"feature":"playback_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0},
+              {"mode":"paced","codec":"h264","resolution":720,"feature":"playback_cached_stress","segment_interval":1000},
+              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
+              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-review","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-navigation","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-albums","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-browse","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-overlays","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-slideshow","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-account","segment_interval":0},
+              {"mode":"prepared","codec":"h264","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
+              {"mode":"prepared","codec":"hevc","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0,"label":"encoder-cpu-1_5","cpu_limit":"1.5"},
+              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1800,"label":"slower-segments"},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"performance","segment_interval":0,"run_slow":"1"},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"large_album_library","segment_interval":0,"run_slow":"1"}
+            ]
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          matrix = json.loads(os.environ["FULL_MATRIX"])
+          preload = os.environ["PRELOAD_ONLY"] == "true"
+          compare = os.environ["ENCODER_COMPARE"] == "true"
+          smoke = os.environ["V9_SMOKE"] == "true"
+          assert sum((preload, compare, smoke)) <= 1, "Choose one diagnostic scope"
+          if smoke:
+              matrix = [
+                  job for job in matrix
+                  if job["resolution"] == 1080 and (
+                      job["feature"] == "playback_slideshow_preload"
+                      or (job["feature"] == "playback_stress" and not job.get("label"))
+                      or job["feature"] == "regression-review"
+                  )
+              ]
+          elif preload:
+              matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
+          elif compare:
+              live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080)
+              matrix = [
+                  dict(live, label="uncapped", cpu_limit="0"),
+                  dict(live, label="encoder-cpu-1_5", cpu_limit="1.5"),
+              ]
+          assert matrix, "No test jobs selected"
+          print(f"Selected {len(matrix)} E2E jobs")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+          PY
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare example configuration
+        run: |
+          chmod +x gradlew
+          cp app/google-services.example app/google-services.json
+          cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
+      - name: Build optimised APK, unit tests and static analysis
+        run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+      - name: Record candidate APK checksum
+        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: immich-tv-v9-preload-candidate
+          path: app/build/outputs/apk/optimizedTest/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    name: ${{ matrix.mode }} (${{ matrix.feature }}, ${{ matrix.codec }} ${{ matrix.resolution }}p) ${{ matrix.label || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.test_matrix) }}
+    env:
+      E2E_OPTIMIZED: '1'
+      E2E_RUN_SLOW: ${{ matrix.run_slow || '0' }}
+      E2E_STRESS_MODE: ${{ matrix.mode }}
+      E2E_STRESS_CODEC: ${{ matrix.codec }}
+      E2E_STRESS_RESOLUTION: ${{ matrix.resolution }}
+      E2E_HLS_SEGMENT_INTERVAL_MS: ${{ matrix.segment_interval }}
+      E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
+      IMMICH_VERSION: v4.0.1
+      E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+      E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Check the isolated runner has no existing emulator
+        run: |
+          adb devices
+          if pgrep -fa 'qemu-system|appium|android-e2e|wdio'; then
+            echo "::error::There is already an emulator or test process running"
+            exit 1
+          fi
+          if adb devices | grep -q '^emulator-'; then
+            echo "::error::An emulator is already connected"
+            exit 1
+          fi
+
+      - name: Ensure FFmpeg is installed
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
+      # Pull the shared test images before starting an emulator. Registry throttling
+      # is an infrastructure failure, not a playback assertion.
+      - name: Pull test server images with backoff
+        working-directory: e2e
+        run: |
+          for delay in 0 15 30 60 120; do
+            sleep "$delay"
+            if docker compose -f docker-compose.e2e.yml pull; then exit 0; fi
+          done
+          echo "::error::Unable to pull the isolated test server images"
+          exit 1
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm || { echo "::error::No /dev/kvm on runner"; exit 1; }
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Download the candidate APK
+        uses: actions/download-artifact@v4
+        with:
+          name: immich-tv-v9-preload-candidate
+          path: app/build/outputs/apk/optimizedTest
+
+      - name: Record downloaded candidate APK checksum
+        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
+
+      - name: Install E2E dependencies and Appium driver
+        working-directory: e2e
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test:dry
+          npm run setup:appium
+
+      # Right after boot the emulator sometimes drops off adb for a moment, and the action's
+      # unlock call (`adb shell input keyevent 82`, no retry) then fails before any test runs.
+      # Retry one isolated emulator boot or instrumentation failure, never an actual app assertion.
+      - name: Run Android TV E2E tests in emulator
+        id: e2e
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with: &e2e-emulator
+          # Google publishes no x86_64 Android TV image for API 34; 36 matches the local Television_4K AVD.
+          api-level: 36
+          target: android-tv
+          arch: x86_64
+          profile: tv_1080p
+          disable-animations: true
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          # The action runs every script line in its own shell, so this must stay one line.
+          script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}
+
+      - name: Fail if the E2E tests ran and failed
+        if: steps.e2e.outcome == 'failure'
+        run: |
+          if [ -e "$RUNNER_TEMP/e2e-started" ] && [ ! -e "$RUNNER_TEMP/e2e-infra-failure" ]; then
+            echo "::error::E2E scenarios failed"
+            exit 1
+          fi
+          echo "::warning::The emulator or its test instrumentation failed; retrying once."
+
+      - name: Retry Android TV E2E tests after an emulator infrastructure failure
+        if: steps.e2e.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with: *e2e-emulator
+
+      - name: Upload E2E reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playback-stress-${{ matrix.mode }}-${{ matrix.feature }}-${{ matrix.codec }}-${{ matrix.resolution }}${{ matrix.label && format('-{0}', matrix.label) || '' }}
+          path: e2e/reports/
+          if-no-files-found: ignore
+          retention-days: 3
+

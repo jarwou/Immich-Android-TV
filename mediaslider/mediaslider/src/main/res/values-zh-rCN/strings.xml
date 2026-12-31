@@ -42,4 +42,8 @@
         <string name="slider_controls_shuffle">随机播放</string>
         <string name="slider_controls_details">详情</string>
         <string name="slider_controls_overlay">叠加信息</string>
+    <string name="slider_controls_trash">移至回收站</string>
+    <string name="slider_controls_speed">播放速度</string>
+    <string name="slider_speed_description">播放速度：%1$s</string>
+    <string name="slider_controls_album_review">添加到相册</string>
 </resources>

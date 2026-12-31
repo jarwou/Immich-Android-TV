@@ -45,6 +45,18 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
         }
+        // Separate install for comparing real release optimisation against the debug build on TV.
+        optimizedTest {
+            initWith release
+            applicationIdSuffix ".optimized"
+            versionNameSuffix "-optimised"
+            matchingFallbacks = ['release']
+            signingConfig signingConfigs.debug
+            debuggable false
+            firebaseCrashlytics {
+                mappingFileUploadEnabled false
+            }
+        }
     }
 
     lint {

@@ -13,7 +13,6 @@
     <ID>LongMethod:TouchImageView.kt:TouchImageView$fun zoomAndPanEffect</ID>
     <ID>LongMethod:TouchImageView.kt:TouchImageView$private fun fitImageToView</ID>
     <ID>MagicNumber:ExoPlayerView.kt:ExoPlayerView$1024</ID>
-    <ID>MagicNumber:MediaSliderView.kt:MediaSliderView.&lt;no name provided&gt;$10</ID>
     <ID>MagicNumber:MediaSliderView.kt:MediaSliderView.&lt;no name provided&gt;$40</ID>
     <ID>MagicNumber:TouchImageView.kt:TouchImageView$0.56f</ID>
     <ID>MagicNumber:TouchImageView.kt:TouchImageView$0.5f</ID>
@@ -40,7 +39,6 @@
     <ID>MagicNumber:TouchImageView.kt:TouchImageView$9</ID>
     <ID>MaxLineLength:ExoPlayerView.kt:ExoPlayerView$class</ID>
     <ID>MaxLineLength:FixedSpeedScroller.kt:FixedSpeedScroller$class</ID>
-    <ID>MaxLineLength:MediaSliderView.kt:MediaSliderView.&lt;no name provided&gt;$Toast.makeText(context, "Player is not initialized properly, cannot play video.", Toast.LENGTH_LONG).show()</ID>
     <ID>MaxLineLength:SafeCenterCrop.kt:SafeCenterCrop$Timber.i("Not safe cropping because height differs with ${percentageDiffHeight}% vs screen size. Max cut off: $maxCutOffHeight")</ID>
     <ID>MaxLineLength:SafeCenterCrop.kt:SafeCenterCrop$Timber.i("Not safe cropping because width differs with ${percentageDiffWidth}% vs screen size. Max cut off: $maxCutOffWidth")</ID>
     <ID>MaxLineLength:SafeCenterCrop.kt:SafeCenterCrop$Timber.i("Safe cropping because width differs with ${percentageDiffWidth}% vs screen size. Max cut off: $maxCutOffWidth and height differs with ${percentageDiffHeight}% vs screen size. Max cut off: $maxCutOffHeight")</ID>
@@ -78,7 +76,6 @@
     <ID>ReturnCount:MediaRemoteControlsKeyEventPlugin.kt:MediaRemoteControlsKeyEventPlugin$override fun onKeyDown: SliderKeyEventResult</ID>
     <ID>ReturnCount:MediaRemoteControlsKeyEventPlugin.kt:MediaRemoteControlsKeyEventPlugin$private fun onVideoSeekKeyDown: Boolean</ID>
     <ID>ReturnCount:MediaRemoteControlsKeyEventPlugin.kt:MediaRemoteControlsKeyEventPlugin$private fun seekOrSkipBy: Boolean</ID>
-    <ID>ReturnCount:MediaSliderView.kt:MediaSliderView.&lt;no name provided&gt;$override fun onPageScrolled</ID>
     <ID>ReturnCount:TimelineStoryProgressPlugin.kt:TimelineStoryProgressPlugin$override fun onKeyDown: SliderKeyEventResult</ID>
     <ID>ReturnCount:TimelineStoryProgressPlugin.kt:TimelineStoryProgressPlugin$private fun updateStoryProgressChrome</ID>
     <ID>ReturnCount:TimelineStoryProgressPlugin.kt:TimelineStoryProgressPlugin.&lt;no name provided&gt;$override fun run</ID>

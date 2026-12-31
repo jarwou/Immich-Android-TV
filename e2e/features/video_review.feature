@@ -1,0 +1,62 @@
+Feature: Slow motion and fine video scrubbing
+
+  Scenario: Review a 4K60 live-transcoded clip at half and quarter speed with half-second scrubbing
+    Given the Immich test server has 1080p live video enabled without offline transcoding
+    And the Immich test server has an album "4K60 Review" containing a 4K 60 fps test clip
+    And the server can supply an HLS playlist for the seeded video
+    And the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_VIEW"
+    And I toggle "pref_row_view_slideshow"
+    And I toggle "pref_row_view_slideshow_display"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    Then "pref_row_slider_auto_hide_controls" shows "30 seconds"
+    When I toggle "pref_row_slider_live_video"
+    And I toggle "pref_row_slider_dpad_seek_in_video"
+    And I press the "back" key 3 times
+    And I clear live video playback logs
+    And I open the slideshow from album "4K60 Review"
+    And I wait for the live 1080p review clip to start
+    And I open the slideshow controls bar
+    And I pause the review video
+    And I cycle the playback speed to "0.5×"
+    Then the seek bar moves forward and backward by half a second while paused
+    And the centre button toggles playback while the seek bar stays focused
+    And the remote D-pad moves forward and backward by half a second while paused
+    When I resume the review video
+    Then video playback advances at about 0.5 times normal speed
+    When I pause the review video
+    And I cycle the playback speed to "0.25×"
+    And I resume the review video
+    Then video playback advances at about 0.25 times normal speed
+    When I pause the review video
+    And I cycle the playback speed to "1×"
+    Then live video playback did not fall back to normal playback
+
+  Scenario: Retain slow motion speed across different review clips
+    Given the Immich test server has an album "Speed Review" with two distinct review videos
+    And the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_VIEW"
+    And I toggle "pref_row_view_slideshow"
+    And I toggle "pref_row_view_slideshow_display"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    And I press the "back" key 3 times
+    And I open the slideshow from album "Speed Review"
+    And I open the slideshow controls bar
+    And I pause the review video
+    And I cycle the playback speed to "0.5×"
+    And I move to the "next" review clip keeping "0.5×" speed
+    Then video playback advances at about 0.5 times normal speed
+    When I cycle the playback speed to "0.25×"
+    And I move to the "previous" review clip keeping "0.25×" speed
+    Then video playback advances at about 0.25 times normal speed
+    When I cycle the playback speed to "1×"
+    And I move to the "next" review clip keeping "1×" speed
+    Then video playback advances at about 1.0 times normal speed

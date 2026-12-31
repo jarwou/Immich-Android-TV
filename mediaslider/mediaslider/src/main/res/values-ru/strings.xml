@@ -40,4 +40,8 @@
     <string name="filename">Имя файла</string>
     <string name="filepath">Путь файла</string>
     <string name="spacer">Отступ</string>
+    <string name="slider_controls_trash">Переместить в корзину</string>
+    <string name="slider_controls_speed">Скорость воспроизведения</string>
+    <string name="slider_speed_description">Скорость воспроизведения: %1$s</string>
+    <string name="slider_controls_album_review">Добавить в альбом</string>
 </resources>

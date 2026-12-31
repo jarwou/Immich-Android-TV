@@ -19,12 +19,25 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.IntSize
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import nl.giejay.android.tv.immich.ui.theme.ImmichTheme
 
 private const val MAX_DECODED_DIMENSION_PX = 640
+private const val DECODE_SIZE_BUCKET_PX = 64
+
+/** Round up to limit Glide cache variants without decoding below the tile size. */
+internal fun thumbnailDecodeSize(widthPx: Int, heightPx: Int): IntSize =
+    IntSize(thumbnailDecodeDimension(widthPx), thumbnailDecodeDimension(heightPx))
+
+private fun thumbnailDecodeDimension(pixels: Int): Int {
+    if (pixels <= 0) return MAX_DECODED_DIMENSION_PX
+    val bounded = pixels.coerceAtMost(MAX_DECODED_DIMENSION_PX)
+    return ((bounded + DECODE_SIZE_BUCKET_PX - 1) / DECODE_SIZE_BUCKET_PX * DECODE_SIZE_BUCKET_PX)
+        .coerceAtMost(MAX_DECODED_DIMENSION_PX)
+}
 
 /**
  * Loads Immich thumbnails through the app's configured Glide stack (`CustomGlideModule` with `x-api-key`).
@@ -38,15 +51,17 @@ fun ImmichAsyncImage(
     fallbackLabel: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
     fallbackColor: Color? = null,
+    decodeSize: IntSize? = null,
 ) {
     val context = LocalContext.current
     val isInspection = LocalInspectionMode.current
-    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    val targetSize = decodeSize ?: IntSize(MAX_DECODED_DIMENSION_PX, MAX_DECODED_DIMENSION_PX)
+    var bitmap by remember(url, targetSize) { mutableStateOf<Bitmap?>(null) }
 
     if (!url.isNullOrBlank() && !isInspection) {
-        DisposableEffect(url, context) {
+        DisposableEffect(url, context, targetSize) {
             val requestManager = runCatching { Glide.with(context.applicationContext) }.getOrNull()
-            val target = object : CustomTarget<Bitmap>(MAX_DECODED_DIMENSION_PX, MAX_DECODED_DIMENSION_PX) {
+            val target = object : CustomTarget<Bitmap>(targetSize.width, targetSize.height) {
                 override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                     // Copy out of Glide's BitmapPool so Compose never draws a recycled bitmap on dispose.
                     val safeConfig = resource.config ?: Bitmap.Config.ARGB_8888

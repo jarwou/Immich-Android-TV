@@ -77,7 +77,10 @@ class ScreenSlidePagerAdapter(private val context: Context,
                 surfaceViewFailed = failedPositions.contains(model.url),
             )
             view = videoView
-            videoView.setupPlayer(config, AmlogicSafeRenderersFactory(context), exoPlayerListener) { player, error ->
+            videoView.setupPlayer(
+                config, AmlogicSafeRenderersFactory(context), exoPlayerListener,
+                hasLiveVideo = model.mainItem.liveVideoUrl != null,
+            ) { player, error ->
                 val shouldRetry = videoView.videoSurface != VideoSurface.TEXTURE_VIEW &&
                         !failedPositions.contains(model.url)
                 Timber.e(error,

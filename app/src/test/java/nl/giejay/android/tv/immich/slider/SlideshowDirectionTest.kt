@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.viewpager.widget.PagerAdapter
@@ -246,6 +247,8 @@ class SlideshowDirectionTest {
         )
         pager.currentItem = MIDDLE
         controller.initialize(config)
+        // A real ExoPlayer always has non-null playback parameters, even while idle.
+        player?.let { whenever(it.playbackParameters).thenReturn(PlaybackParameters.DEFAULT) }
         controller.setCurrentPlayer(player)
         plugin.attachView(root)
         plugin.onLoadConfig(

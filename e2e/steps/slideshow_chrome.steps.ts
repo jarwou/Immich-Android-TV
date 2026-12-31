@@ -22,7 +22,17 @@ When('I open the slideshow from album {string}', async (albumName: string) => {
 })
 
 When('I open the slideshow controls bar', async () => {
+  // The playback clock and seek thumb update while the overlay is visible. With UiAutomator's
+  // default 10-second idle wait a query can miss the five-second auto-hide window altogether.
+  await browser.updateSettings({ waitForIdleTimeout: 0, waitForSelectorTimeout: 100 })
   await pressKey(Key.Center)
+  await waitForVisible(byTagMatching('.*:id/slideshow_controls_bar'), 10_000)
+})
+
+When('I refresh the slideshow controls for measurement', async () => {
+  // Down reveals a hidden bar or refreshes its timer without toggling playback.
+  // A new clip may start after the previous clip's control timeout has elapsed.
+  await pressKey(Key.Down)
   await waitForVisible(byTagMatching('.*:id/slideshow_controls_bar'), 10_000)
 })
 

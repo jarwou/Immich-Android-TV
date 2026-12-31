@@ -181,7 +181,7 @@
     <string name="correct_vertical_video_colors">Исправлять цвета вертикальных видео</string>
     <string name="correct_vertical_video_colors_desc">Включите, если у вертикальных видео неправильные цвета, например оранжевое небо. Если цвета правильные, оставьте выключенным.</string>
     <string name="dpad_seek_in_video">D-pad перематывает видео</string>
-    <string name="dpad_seek_in_video_desc">Влево/Вправо перематывают видео примерно на 10 с вместо смены медиа. Кнопки перемотки на пульте всегда перематывают. По умолчанию выключено.</string>
+    <string name="dpad_seek_in_video_desc">Кнопки влево/вправо перемещают видео на 0,5 секунды вместо смены объекта. Кнопки перемотки на пульте всегда перематывают видео. Удерживайте для быстрой перемотки. По умолчанию выключено.</string>
     <string name="load_edited_photo">Загружать отредактированные фото</string>
     <string name="load_edited_photo_desc">Загружать отредактированную версию фото вместо оригинала</string>
     <string name="zoom_scroll_panoramas">Эффект увеличения и панорамирования</string>
@@ -678,4 +678,14 @@
     <string name="server_check_not_immich">Этот адрес ответил, но не как сервер Immich. Укажите адрес сервера без пути, например https://immich.example.org</string>
     <string name="server_check_http_error">Сервер ответил на /api/server/ping ошибкой %1$d. Проверьте адрес и обратный прокси.</string>
     <string name="server_check_unreachable">Не удалось подключиться к серверу. Проверьте адрес, сеть и настройку проверки SSL.</string>
+    <string name="live_video">Предпочитать перекодирование видео в реальном времени</string>
+    <string name="live_video_desc">Использует потоковое видео HLS от Immich в реальном времени, если оно доступно. При сбое возвращается к обычному воспроизведению. Принудительное воспроизведение оригинала имеет приоритет.</string>
+    <string name="trash_clip_success">Перемещено в корзину</string>
+    <string name="trash_clip_failed">Не удалось переместить клип в корзину. Проверьте корзину на сервере и разрешения ключа API.</string>
+    <string name="review_album_title">Добавить в альбом</string>
+    <string name="review_album_hint">Выберите альбом для этого клипа и перейдите к следующему.</string>
+    <string name="review_album_search">Поиск альбомов</string>
+    <string name="review_album_empty">Нет подходящих альбомов</string>
+    <string name="review_album_cancel">Отмена</string>
+    <string name="review_album_saved">В альбоме: %1$s</string>
 </resources>

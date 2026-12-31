@@ -174,7 +174,7 @@
     <string name="correct_vertical_video_colors">Opravit barvy videí na výšku</string>
     <string name="correct_vertical_video_colors_desc">Zapněte, pokud mají videa na výšku špatné barvy, například oranžovou oblohu. Pokud vypadají správně, nechte vypnuté.</string>
     <string name="dpad_seek_in_video">Posouvat video šipkami</string>
-    <string name="dpad_seek_in_video_desc">Šipky vlevo/vpravo posunou video asi o 10 sekund místo přechodu na jinou položku. Tlačítka pro převíjení na ovladači posouvají video vždy. Ve výchozím stavu vypnuto.</string>
+    <string name="dpad_seek_in_video_desc">Vlevo/vpravo posune video o 0,5 sekundy místo přechodu na jinou položku. Přetáčení na ovladači vždy posouvá video. Podržením tlačítka zrychlíte posun. Ve výchozím nastavení vypnuto.</string>
     <string name="load_edited_photo">Načítat upravené fotky</string>
     <string name="load_edited_photo_desc">Místo původních fotek načte jejich upravené verze</string>
     <string name="zoom_scroll_panoramas">Efekt přiblížení a posunu</string>
@@ -687,4 +687,14 @@
     <string name="details_more_of_person">Další fotky: %1$s</string>
     <string name="details_loading">Načítání detailů fotky…</string>
     <string name="details_error">Detaily fotky se nepodařilo načíst</string>
+    <string name="live_video">Upřednostnit překódování videa v reálném čase</string>
+    <string name="live_video_desc">Použije streamování HLS v reálném čase z Immich, pokud je dostupné. Při selhání streamování se vrátí k běžnému přehrávání. Vynucení původního videa má přednost.</string>
+    <string name="trash_clip_success">Přesunuto do koše</string>
+    <string name="trash_clip_failed">Klip se nepodařilo přesunout do koše. Zkontrolujte koš serveru a oprávnění klíče API.</string>
+    <string name="review_album_title">Přidat do alba</string>
+    <string name="review_album_hint">Vyberte album, do kterého chcete klip zařadit, a přejděte na další.</string>
+    <string name="review_album_search">Hledat alba</string>
+    <string name="review_album_empty">Žádná odpovídající alba</string>
+    <string name="review_album_cancel">Zrušit</string>
+    <string name="review_album_saved">V albu: %1$s</string>
 </resources>

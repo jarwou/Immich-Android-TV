@@ -10,7 +10,8 @@ generateDemoLibrary()
 
 const E2E_DIR = import.meta.dirname
 const REPO_ROOT = path.resolve(E2E_DIR, '..')
-const APK_DIR = path.join(REPO_ROOT, 'app', 'build', 'outputs', 'apk', 'debug')
+const OPTIMIZED = process.env.E2E_OPTIMIZED === '1'
+const APK_DIR = path.join(REPO_ROOT, 'app', 'build', 'outputs', 'apk', OPTIMIZED ? 'optimizedTest' : 'debug')
 
 export default defineConfig({
   featuresDir: './features',
@@ -22,12 +23,12 @@ export default defineConfig({
     tv: {
       avd: 'Television_4K',
       inputMode: 'dpad',
-      appPackage: 'nl.giejay.android.tv.immich.debug',
+      appPackage: OPTIMIZED ? 'nl.giejay.android.tv.immich.optimized' : 'nl.giejay.android.tv.immich.debug',
       appActivity: 'nl.giejay.android.tv.immich.MainActivity',
       apk: () => findNewestApk(APK_DIR, /^ImmichTV-.*\.apk$/, 'ImmichTV-debug.apk'),
       build: {
         command: gradleWrapper,
-        args: ['assembleDebug'],
+        args: [OPTIMIZED ? 'assembleOptimizedTest' : 'assembleDebug'],
         cwd: '..',
       },
     },

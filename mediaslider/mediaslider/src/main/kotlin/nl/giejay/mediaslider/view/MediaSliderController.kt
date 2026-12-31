@@ -364,7 +364,7 @@ class MediaSliderController(
 
     fun restorePagerFocus() {
         pager.post {
-            if (!pager.hasFocus()) pager.requestFocus()
+            if (!isControllerVisible && pager.isFocusable && !pager.hasFocus()) pager.requestFocus()
         }
     }
 

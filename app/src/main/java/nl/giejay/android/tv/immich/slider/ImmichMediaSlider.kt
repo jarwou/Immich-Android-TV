@@ -21,6 +21,8 @@ import androidx.navigation.fragment.findNavController
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import nl.giejay.android.tv.immich.R
+import nl.giejay.android.tv.immich.api.ApiClient
+import nl.giejay.android.tv.immich.api.ApiClientConfig
 import nl.giejay.android.tv.immich.home.HomeSection
 import nl.giejay.android.tv.immich.home.PENDING_FOLDER_PATH_KEY
 import nl.giejay.android.tv.immich.home.PENDING_HOME_SECTION_KEY
@@ -37,6 +39,7 @@ import nl.giejay.android.tv.immich.ui.theme.ImmichTvTheme
 import nl.giejay.android.tv.immich.ui.theme.ThemeRegistry
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.model.MetaDataType
+import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.plugin.ControlsOverlayCallbacks
 import nl.giejay.mediaslider.plugin.ControlsOverlayPlugin
 import nl.giejay.mediaslider.plugin.SliderKeyEventPlugin
@@ -50,6 +53,7 @@ import timber.log.Timber
 import javax.inject.Inject
 
 private const val DETAILS_SHEET_ELEVATION_DP = 32f
+internal const val TRASHED_CLIP_KEY = "trashed_clip"
 
 @AndroidEntryPoint
 class ImmichMediaSlider : MediaSliderFragment() {
@@ -59,6 +63,9 @@ class ImmichMediaSlider : MediaSliderFragment() {
 
     private val favoriteService = FavoriteService()
     private val detailsViewModel: PhotoDetailsViewModel by viewModels()
+    private val reviewViewModel: ReviewAlbumViewModel by viewModels()
+    private var albumReviewSession: ReviewAlbumSession? = null
+    private var trashPending = false
     private var savedSlideIndex: Int? = null
     private var savedDirection: SlideshowDirection? = null
 
@@ -149,6 +156,10 @@ class ImmichMediaSlider : MediaSliderFragment() {
         val controlsPlugin = ControlsOverlayPlugin(
             ControlsOverlayCallbacks(
                 allowFavorite = bundle.allowFavorite,
+                allowTrashVideo = bundle.allowFavorite,
+                onTrashVideo = { assetId -> trashClip(slider, assetId) },
+                allowAlbumReview = bundle.allowFavorite,
+                onAlbumReview = { assetId -> openAlbumReview(slider, assetId) },
                 showProgressBar = !bundle.timelineView && appPreferences.get(SLIDER_SHOW_PROGRESS_BAR),
                 onIntervalChanged = { seconds -> appPreferences.save(SLIDER_INTERVAL, seconds) },
                 onOpenDetails = { openDetailsSheet(slider) },
@@ -158,16 +169,26 @@ class ImmichMediaSlider : MediaSliderFragment() {
                 },
             ),
         )
+        albumReviewSession = ReviewAlbumSession(
+            slider = slider,
+            viewModel = reviewViewModel,
+            onSaved = { albumName ->
+                context?.let {
+                    Toast.makeText(it, getString(R.string.review_album_saved, albumName), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onReturnToControls = controlsPlugin::showAlbumReviewControls,
+        )
         val detailsKeyGuard = object : SliderKeyEventPlugin {
             override fun onKeyDown(event: KeyEvent, state: SliderKeyEventState): SliderKeyEventResult =
-                if (detailsViewModel.uiState.value.isOpen) {
+                if (detailsViewModel.uiState.value.isOpen || reviewViewModel.uiState.value.isOpen) {
                     SliderKeyEventResult.DISPATCH_TO_SUPER
                 } else {
                     SliderKeyEventResult.UNHANDLED
                 }
 
             override fun onKeyUp(event: KeyEvent, state: SliderKeyEventState): SliderKeyEventResult =
-                if (detailsViewModel.uiState.value.isOpen) {
+                if (detailsViewModel.uiState.value.isOpen || reviewViewModel.uiState.value.isOpen) {
                     SliderKeyEventResult.DISPATCH_TO_SUPER
                 } else {
                     SliderKeyEventResult.UNHANDLED
@@ -179,6 +200,43 @@ class ImmichMediaSlider : MediaSliderFragment() {
         config.controllerPlugins = listOfNotNull(timelinePlugin, controlsPlugin) + enabledPlugins.controllerPlugins
         config.keyEventPlugins = listOfNotNull(detailsKeyGuard, controlsPlugin, timelinePlugin) +
             enabledPlugins.keyEventPlugins
+    }
+
+    private fun trashClip(slider: MediaSliderView, assetId: String) {
+        val item = sliderViewModel.configuration?.items?.getOrNull(slider.currentSlideIndex())
+        if (trashPending || item?.type != SliderItemType.VIDEO || item.mainItem.id != assetId) return
+        trashPending = true
+        if (slider.isSlideshowPlaying()) slider.toggleSlideshow(false)
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val client = ApiClient.getClient(ApiClientConfig.fromPrefs())
+                client.moveAssetToTrash(assetId).fold(
+                    ifLeft = { error ->
+                        Timber.w("Move to Trash failed: %s", error)
+                        context?.let { Toast.makeText(it, R.string.trash_clip_failed, Toast.LENGTH_LONG).show() }
+                    },
+                    ifRight = {
+                        context?.let { Toast.makeText(it, R.string.trash_clip_success, Toast.LENGTH_SHORT).show() }
+                        findNavController().previousBackStackEntry?.savedStateHandle?.set(TRASHED_CLIP_KEY, true)
+                        if (!slider.removeTrashedVideo(assetId)) findNavController().popBackStack()
+                    },
+                )
+            } finally {
+                trashPending = false
+            }
+        }
+    }
+
+    private fun openAlbumReview(slider: MediaSliderView, assetId: String) {
+        val item = sliderViewModel.configuration?.items?.getOrNull(slider.currentSlideIndex())
+        if (trashPending || item?.type != SliderItemType.VIDEO || item.mainItem.id != assetId) return
+        albumReviewSession?.open(assetId)
+    }
+
+    override fun onDestroyView() {
+        albumReviewSession?.dispose()
+        albumReviewSession = null
+        super.onDestroyView()
     }
 
     private fun openDetailsSheet(slider: MediaSliderView) {
@@ -207,14 +265,27 @@ class ImmichMediaSlider : MediaSliderFragment() {
     @Composable
     private fun DetailsSheetContent(slider: MediaSliderView, detailsOverlayView: View) {
         val state by detailsViewModel.uiState.collectAsStateWithLifecycle()
-        LaunchedEffect(state.isOpen) {
-            detailsOverlayView.visibility = if (state.isOpen) View.VISIBLE else View.GONE
-            slider.setExternalOverlayActive(state.isOpen)
-            if (state.isOpen) detailsOverlayView.requestFocus()
+        val reviewState by reviewViewModel.uiState.collectAsStateWithLifecycle()
+        val overlayOpen = state.isOpen || reviewState.isOpen
+        LaunchedEffect(overlayOpen) {
+            detailsOverlayView.visibility = if (overlayOpen) View.VISIBLE else View.GONE
+            slider.setExternalOverlayActive(overlayOpen)
+            if (overlayOpen) detailsOverlayView.requestFocus() else albumReviewSession?.onOverlayClosed()
+        }
+        LaunchedEffect(reviewState.savedAlbumName) {
+            val name = reviewState.savedAlbumName ?: return@LaunchedEffect
+            val assetId = reviewState.assetId ?: return@LaunchedEffect
+            albumReviewSession?.finish(assetId, name)
         }
         val themeId = appPreferences.get(APP_THEME)
         val accent = appPreferences.get(ACCENT_COLOR)
         ImmichTvTheme(theme = ThemeRegistry.resolve(themeId, accent)) {
+            ReviewAlbumSheet(
+                state = reviewState,
+                onSelect = reviewViewModel::addToAlbum,
+                onRetry = reviewViewModel::loadAlbums,
+                onCancel = { albumReviewSession?.cancel() },
+            )
             PhotoDetailsSheet(
                 state = state,
                 onResume = {

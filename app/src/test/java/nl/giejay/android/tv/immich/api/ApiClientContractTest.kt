@@ -50,6 +50,39 @@ class ApiClientContractTest {
         }.bufferedReader().use { it.readText() }
 
     @Test
+    fun moveToTrashChecksServerFeatureAndNeverForcesDeletion() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"trash":true}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        assertThat(client.moveAssetToTrash("clip-1").isRight()).isTrue()
+        assertThat(server.takeRequest().path).isEqualTo("/api/server/features")
+        val request = server.takeRequest()
+        assertThat(request.method).isEqualTo("DELETE")
+        assertThat(request.path).isEqualTo("/api/assets")
+        assertThat(request.getHeader("x-api-key")).isEqualTo("test-v3-api-key")
+        assertThat(Json.parseToJsonElement(request.body.readUtf8()))
+            .isEqualTo(Json.parseToJsonElement("""{"ids":["clip-1"],"force":false}"""))
+    }
+
+    @Test
+    fun moveToTrashDoesNotDeleteWhenTrashIsDisabledOrUnknown() = runTest {
+        for (flags in listOf("""{"trash":false}""", """{}""")) {
+            server.enqueue(MockResponse().setResponseCode(200).setBody(flags))
+            assertThat(client.moveAssetToTrash("clip-1").isLeft()).isTrue()
+            assertThat(server.takeRequest().path).isEqualTo("/api/server/features")
+        }
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun moveToTrashReportsPermissionFailure() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"trash":true}"""))
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertThat(client.moveAssetToTrash("clip-1").isLeft()).isTrue()
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
     fun contextualPhotoSearchSendsQueryAndCombinedFilters() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(fixture("search_metadata.json")))
         val request = PhotoSearchRequest(

@@ -6,6 +6,8 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.fragment.app.FragmentActivity
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.viewpager.widget.ViewPager
 import com.google.common.truth.Truth.assertThat
 import com.zeuskartik.mediaslider.R
@@ -23,6 +25,9 @@ import nl.giejay.mediaslider.view.MediaSliderController
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
@@ -289,6 +294,93 @@ class ControlsOverlayPluginTest {
             screensaverController.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)) { false },
         ).isTrue()
         assertThat(bar.isShown).isFalse()
+    }
+
+    @Test
+    fun centerAndEnterOnTheSeekBarToggleVideoWithoutChangingFocus() {
+        val player = mockPlayer()
+        whenever(player.isPlaying).thenReturn(true)
+        controller.setCurrentPlayer(player)
+        controller.configureController(videoItem(), 0)
+        plugin.showControls()
+        val seekBar = root.findViewById<View>(R.id.slider_ctrl_seekbar)
+        assertThat(seekBar.requestFocus()).isTrue()
+
+        fun dispatch(event: KeyEvent): Boolean =
+            controller.dispatchKeyEvent(event) { seekBar.dispatchKeyEvent(event) }
+
+        assertThat(dispatch(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))).isTrue()
+        assertThat(dispatch(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1))).isTrue()
+        assertThat(dispatch(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))).isTrue()
+        verify(player).pause()
+        assertThat(seekBar.hasFocus()).isTrue()
+
+        whenever(player.isPlaying).thenReturn(false)
+        assertThat(dispatch(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))).isTrue()
+        assertThat(dispatch(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))).isTrue()
+        verify(player).play()
+        assertThat(seekBar.hasFocus()).isTrue()
+    }
+
+    @Test
+    fun selectedSpeedCarriesAcrossPlayersEvenWhenControlsAreHidden() {
+        val first = mockPlayer()
+        controller.setCurrentPlayer(first)
+        controller.configureController(videoItem(), 0)
+        plugin.showControls()
+        val speed = root.findViewById<View>(R.id.slider_ctrl_speed)
+        speed.performClick()
+        verify(first).setPlaybackSpeed(0.5f)
+        whenever(first.playbackParameters).thenReturn(PlaybackParameters(0.5f))
+        plugin.hideControls()
+
+        val second = mockPlayer()
+        controller.setCurrentPlayer(second)
+        controller.configureController(videoItem(), 1)
+        verify(second).setPlaybackSpeed(0.5f)
+        whenever(second.playbackParameters).thenReturn(PlaybackParameters(0.5f))
+        plugin.showControls()
+        speed.performClick()
+        verify(second).setPlaybackSpeed(0.25f)
+        whenever(second.playbackParameters).thenReturn(PlaybackParameters(0.25f))
+        plugin.hideControls()
+
+        controller.setCurrentPlayer(first)
+        controller.configureController(videoItem(), 0)
+        verify(first).setPlaybackSpeed(0.25f)
+        whenever(first.playbackParameters).thenReturn(PlaybackParameters(0.25f))
+        plugin.showControls()
+        speed.performClick()
+        verify(first).setPlaybackSpeed(1f)
+    }
+
+    @Test
+    fun albumReviewOnlyOpensForEnabledVideosAndPassesTheirId() {
+        val selected = mutableListOf<String>()
+        val (reviewRoot, reviewController) = setupWithCallbacks(
+            ControlsOverlayCallbacks(allowAlbumReview = true, onAlbumReview = { selected += it }),
+            item = videoItem(),
+        )
+        dispatchKey(reviewController, KeyEvent.KEYCODE_DPAD_CENTER)
+        val button = reviewRoot.findViewById<View>(R.id.slider_ctrl_album_review)
+        assertThat(button.isShown).isTrue()
+        button.performClick()
+        assertThat(selected).containsExactly("video-1")
+        assertThat(reviewController.isControllerVisible).isFalse()
+
+        reviewController.configureController(
+            SliderItemViewHolder(SliderItem(
+                id = "image-1", url = "https://example.com/image.jpg", type = SliderItemType.IMAGE,
+                orientation = 0, metaData = emptyMap(), thumbnailUrl = null, isPanorama = false,
+            )),
+            0,
+        )
+        dispatchKey(reviewController, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertThat(button.visibility).isEqualTo(View.GONE)
+    }
+
+    private fun mockPlayer(): ExoPlayer = mock<ExoPlayer>().also {
+        whenever(it.playbackParameters).thenReturn(PlaybackParameters.DEFAULT)
     }
 
     private fun setupWithCallbacks(

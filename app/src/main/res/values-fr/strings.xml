@@ -180,7 +180,7 @@
     <string name="correct_vertical_video_colors">Corriger les couleurs des vidéos verticales</string>
     <string name="correct_vertical_video_colors_desc">À activer si les vidéos verticales ont de mauvaises couleurs, par exemple un ciel orange. À laisser désactivé si elles s’affichent correctement.</string>
     <string name="dpad_seek_in_video">D-pad : déplacement dans la vidéo</string>
-    <string name="dpad_seek_in_video_desc">Gauche/Droite avancent d’environ 10 s dans la vidéo au lieu de changer de média. Avance/retour rapide sur la télécommande déplacent toujours. Désactivé par défaut.</string>
+    <string name="dpad_seek_in_video_desc">Gauche/droite avance ou recule de 0,5 seconde au lieu de changer de média. Les touches avance et retour rapides de la télécommande déplacent toujours la vidéo. Maintenez la touche pour avancer ou reculer rapidement. Désactivé par défaut.</string>
     <string name="load_edited_photo">Charger les photos retouchées</string>
     <string name="load_edited_photo_desc">Charger la version retouchée des photos au lieu de l’originale</string>
     <string name="zoom_scroll_panoramas">Effet de zoom et de panoramique</string>
@@ -662,4 +662,14 @@
     <string name="server_check_not_immich">Cette adresse a répondu, mais pas comme un serveur Immich. Utilisez l’adresse du serveur sans chemin, par exemple https://immich.example.org</string>
     <string name="server_check_http_error">Le serveur a répondu à /api/server/ping par l’erreur %1$d. Vérifiez l’adresse et votre proxy inverse.</string>
     <string name="server_check_unreachable">Impossible de joindre le serveur. Vérifiez l’adresse, votre réseau et le réglage de vérification SSL.</string>
+    <string name="live_video">Privilégier le transcodage vidéo en direct</string>
+    <string name="live_video_desc">Utilise la diffusion HLS en temps réel d’Immich si elle est disponible. En cas d’échec, revient à la lecture normale. Forcer la vidéo originale est prioritaire.</string>
+    <string name="trash_clip_success">Déplacé dans la corbeille</string>
+    <string name="trash_clip_failed">Impossible de déplacer le clip dans la corbeille. Vérifiez la corbeille du serveur et les autorisations de la clé API.</string>
+    <string name="review_album_title">Ajouter à un album</string>
+    <string name="review_album_hint">Choisissez un album pour y ajouter ce clip et passer au suivant.</string>
+    <string name="review_album_search">Rechercher des albums</string>
+    <string name="review_album_empty">Aucun album correspondant</string>
+    <string name="review_album_cancel">Annuler</string>
+    <string name="review_album_saved">Dans l’album : %1$s</string>
 </resources>

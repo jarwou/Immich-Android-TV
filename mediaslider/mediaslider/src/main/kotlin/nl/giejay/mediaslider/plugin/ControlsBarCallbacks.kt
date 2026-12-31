@@ -12,6 +12,10 @@ data class ControlsOverlayCallbacks(
     val onOpenDetails: () -> Unit = {},
     val onOpenOverlay: () -> Unit = {},
     val onToggleFavorite: (assetId: String, newValue: Boolean) -> Unit = { _, _ -> },
+    val allowTrashVideo: Boolean = false,
+    val onTrashVideo: (assetId: String) -> Unit = {},
+    val allowAlbumReview: Boolean = false,
+    val onAlbumReview: (assetId: String) -> Unit = {},
 )
 
 /** Cycles slide interval presets in a predictable D-pad order. */

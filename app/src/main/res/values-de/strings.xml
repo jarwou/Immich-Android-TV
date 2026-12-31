@@ -162,7 +162,7 @@
     <string name="correct_vertical_video_colors">Farben von Hochformatvideos korrigieren</string>
     <string name="correct_vertical_video_colors_desc">Einschalten, wenn Videos im Hochformat falsche Farben haben, zum Beispiel einen orangefarbenen Himmel. Sonst ausgeschaltet lassen.</string>
     <string name="dpad_seek_in_video">Pfeiltasten spulen im Video</string>
-    <string name="dpad_seek_in_video_desc">Links/Rechts springt im Video etwa 10 Sekunden, statt zum nächsten Foto zu wechseln. Vor- und Rückspultasten spulen immer. Standardmäßig aus.</string>
+    <string name="dpad_seek_in_video_desc">Links/Rechts spult das Video um 0,5 Sekunden, statt das Medium zu wechseln. Die Vor- und Rückspultasten der Fernbedienung spulen immer. Gedrückt halten, um schnell zu spulen. Standardmäßig aus.</string>
     <string name="load_edited_photo">Bearbeitete Fotos laden</string>
     <string name="load_edited_photo_desc">Die bearbeitete Fassung der Fotos statt des Originals laden</string>
     <string name="zoom_scroll_panoramas">Zoom- und Schwenkeffekt</string>
@@ -650,4 +650,14 @@
     <string name="details_more_of_person">Mehr von %1$s</string>
     <string name="details_loading">Fotodetails werden geladen…</string>
     <string name="details_error">Fotodetails konnten nicht geladen werden</string>
+    <string name="live_video">Live-Videotranscodierung bevorzugen</string>
+    <string name="live_video_desc">Verwendet Immich-HLS-Streaming in Echtzeit, wenn verfügbar. Bei einem Streamingfehler wird die normale Wiedergabe verwendet. Originalvideo erzwingen hat Vorrang.</string>
+    <string name="trash_clip_success">In den Papierkorb verschoben</string>
+    <string name="trash_clip_failed">Clip konnte nicht in den Papierkorb verschoben werden. Prüfe den Papierkorb des Servers und die Berechtigungen des API-Schlüssels.</string>
+    <string name="review_album_title">Zum Album hinzufügen</string>
+    <string name="review_album_hint">Wähle ein Album, um diesen Clip aufzunehmen und zum nächsten zu wechseln.</string>
+    <string name="review_album_search">Alben suchen</string>
+    <string name="review_album_empty">Keine passenden Alben</string>
+    <string name="review_album_cancel">Abbrechen</string>
+    <string name="review_album_saved">Im Album: %1$s</string>
 </resources>

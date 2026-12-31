@@ -11,7 +11,7 @@ import nl.giejay.mediaslider.view.MediaSliderController
 
 /**
  * Remote / D-pad playback controls that stay out of [MediaSliderController]:
- * - Video FF/RW: tap (~10s) vs hold (smooth scrub); edge seek → next/prev asset
+ * - Video FF/RW: tap (0.5s) vs hold (fast scrub); edge seek → next/prev asset
  * - Opt-in D-pad Left/Right seek in video ([nl.giejay.mediaslider.config.PlaybackConfig.dpadSeeksInVideo])
  * - Photo FF/RW → next/prev asset
  * - Photo Play/Pause → toggle slideshow
@@ -152,7 +152,7 @@ class MediaRemoteControlsKeyEventPlugin : SliderKeyEventPlugin {
         if (!engaged && tapForward != null) {
             seekOrSkipBy(
                 controller,
-                if (tapForward) REMOTE_SEEK_STEP_MS else -REMOTE_SEEK_STEP_MS,
+                if (tapForward) VIDEO_SEEK_STEP_MS else -VIDEO_SEEK_STEP_MS,
                 allowAssetSkip = true
             )
             return true
@@ -256,10 +256,9 @@ class MediaRemoteControlsKeyEventPlugin : SliderKeyEventPlugin {
             keyCode == KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD
 
     private companion object {
-        const val REMOTE_SEEK_STEP_MS = 10_000L
         const val HOLD_SEEK_STEP_MS = 2_000L
         const val HOLD_SEEK_START_DELAY_MS = 400L
         const val HOLD_SEEK_TICK_MS = 200L
-        const val SEEK_EDGE_EPSILON_MS = 500L
+        const val SEEK_EDGE_EPSILON_MS = 50L
     }
 }

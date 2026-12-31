@@ -173,7 +173,7 @@
     <string name="correct_vertical_video_colors">校正竖屏视频的颜色</string>
     <string name="correct_vertical_video_colors_desc">如果竖屏视频颜色不正常（例如天空呈橙色），请开启此选项。颜色正常时请保持关闭。</string>
     <string name="dpad_seek_in_video">方向键在视频中快进/快退</string>
-    <string name="dpad_seek_in_video_desc">按左/右键时在视频中快进/快退约 10 秒，而不是切换媒体项。遥控器上的快进/快退键始终有效。默认关闭。</string>
+    <string name="dpad_seek_in_video_desc">左右键在视频中前进或后退 0.5 秒，而不是切换媒体。遥控器上的快进和快退键始终用于跳转。长按可快速跳转。默认关闭。</string>
     <string name="load_edited_photo">加载编辑过的照片</string>
     <string name="load_edited_photo_desc">加载照片的编辑后版本，而不是原图</string>
     <string name="zoom_scroll_panoramas">缩放与平移效果</string>
@@ -662,4 +662,14 @@
         <plurals name="person_photo_count">
             <item quantity="other">%1$s 张照片</item>
         </plurals>
+    <string name="live_video">优先使用实时视频转码</string>
+    <string name="live_video_desc">如果可用，则使用 Immich 实时 HLS 流媒体。流媒体播放失败时将回退到普通播放。强制播放原始视频优先。</string>
+    <string name="trash_clip_success">已移至回收站</string>
+    <string name="trash_clip_failed">无法将视频片段移至回收站。请检查服务器的回收站和 API 密钥权限。</string>
+    <string name="review_album_title">添加到相册</string>
+    <string name="review_album_hint">选择一个相册以保留此视频片段，然后播放下一个。</string>
+    <string name="review_album_search">搜索相册</string>
+    <string name="review_album_empty">没有匹配的相册</string>
+    <string name="review_album_cancel">取消</string>
+    <string name="review_album_saved">所在相册：%1$s</string>
 </resources>

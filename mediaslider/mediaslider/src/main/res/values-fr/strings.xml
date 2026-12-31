@@ -40,4 +40,8 @@
     <string name="open_in_external_player">Ouvrir dans un lecteur externe</string>
     <string name="no_external_player_found">Aucun lecteur externe trouvé</string>
     <string name="story_progress_count">%1$d/%2$d</string>
+    <string name="slider_controls_trash">Déplacer dans la corbeille</string>
+    <string name="slider_controls_speed">Vitesse de lecture</string>
+    <string name="slider_speed_description">Vitesse de lecture : %1$s</string>
+    <string name="slider_controls_album_review">Ajouter à un album</string>
 </resources>

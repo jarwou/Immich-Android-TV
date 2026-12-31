@@ -130,6 +130,7 @@ private fun AssetGridBody(
                         item = cell.item,
                         onClick = { onClickAsset(cell.id) },
                         modifier = tileModifier.testTag("asset_tile_${cell.id}"),
+                        decodeSize = thumbnailDecodeSize(cell.widthPx, cell.heightPx),
                     )
                 }
             }

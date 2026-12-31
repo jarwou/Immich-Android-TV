@@ -42,4 +42,8 @@
     <string name="no_external_player_found">Nenalezen žádný externí přehrávač</string>
     <string name="story_progress_count">%1$d/%2$d</string>
 
+    <string name="slider_controls_trash">Přesunout do koše</string>
+    <string name="slider_controls_speed">Rychlost přehrávání</string>
+    <string name="slider_speed_description">Rychlost přehrávání: %1$s</string>
+    <string name="slider_controls_album_review">Přidat do alba</string>
 </resources>

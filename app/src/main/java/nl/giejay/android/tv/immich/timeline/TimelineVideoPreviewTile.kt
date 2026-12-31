@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -50,7 +51,6 @@ import nl.giejay.android.tv.immich.ui.components.ImmichAsyncImage
 import nl.giejay.android.tv.immich.ui.theme.ImmichTheme
 import timber.log.Timber
 
-private const val VIDEO_PREVIEW_DELAY_MS = 350L
 private const val COUNTDOWN_INTERVAL_MS = 250L
 private const val DURATION_ICON_DP = 11
 private const val MILLIS_PER_SECOND = 1000L
@@ -64,6 +64,7 @@ internal fun TimelineVideoPreviewTile(
     forceOriginalVideo: Boolean,
     isFocused: Boolean,
     modifier: Modifier = Modifier,
+    decodeSize: IntSize? = null,
 ) {
     val totalSeconds = remember(asset.duration) { TimelineVideoDuration.parseSeconds(asset.duration) ?: 0L }
     val isStarted = rememberIsLifecycleStarted()
@@ -77,7 +78,7 @@ internal fun TimelineVideoPreviewTile(
             firstFrameRendered = false
             remainingSeconds = totalSeconds
         } else {
-            delay(VIDEO_PREVIEW_DELAY_MS)
+            awaitTimelineVideoPreview()
             previewActive = true
         }
     }
@@ -86,8 +87,9 @@ internal fun TimelineVideoPreviewTile(
         ApiUtil.getThumbnailUrl(hostName, asset.id, "thumbnail", loadEdited)
     }
 
+    val previewEligible = previewActive && isFocused && isStarted
     Box(modifier = modifier) {
-        if (previewActive && !LocalInspectionMode.current && hostName.isNotBlank()) {
+        if (previewEligible && !LocalInspectionMode.current && hostName.isNotBlank()) {
             val videoUrl = remember(hostName, asset.id, forceOriginalVideo) {
                 val path = if (forceOriginalVideo) "original" else "video/playback"
                 "${hostName.lowercase().trimEnd('/')}/api/assets/${asset.id}/$path"
@@ -110,7 +112,8 @@ internal fun TimelineVideoPreviewTile(
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(if (firstFrameRendered) 0f else 1f),
+                .alpha(if (firstFrameRendered && previewEligible) 0f else 1f),
+            decodeSize = decodeSize,
         )
         if (totalSeconds > 0L) {
             VideoDurationBadge(

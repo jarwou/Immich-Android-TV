@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { log } from '@giejay/android-e2e-runner/log'
 import { api, immichUrl, seedAlbumWithPhotos, type SeededAlbum } from './immich.js'
@@ -30,6 +32,47 @@ export async function seedVideoAlbum(
   return { id: album.id, name: album.albumName, assetIds: [id] }
 }
 
+/** Two distinct, synthetic clips, both served unchanged. */
+export async function seedTrashVideoAlbum(
+  albumName: string,
+  apiKey: string,
+  baseUrl = immichUrl(),
+): Promise<SeededAlbum> {
+  const first = await uploadVideo(SHORT_LANDSCAPE, new Date(), false, apiKey, baseUrl)
+  const second = await uploadVideo(VERTICAL_H264, new Date(Date.now() - 60_000), false, apiKey, baseUrl)
+  const assetIds = [first, second]
+  const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds }, apiKey)
+  return { id: album.id, name: album.albumName, assetIds }
+}
+
+/** Distinct durations make it possible to prove that the player moved to a different clip. */
+export async function seedReviewVideoAlbum(
+  albumName: string,
+  apiKey: string,
+  baseUrl = immichUrl(),
+): Promise<SeededAlbum> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-review-speed-'))
+  try {
+    const assetIds: string[] = []
+    const fixtures = [{ seconds: 20, colour: 'blue' }, { seconds: 24, colour: 'orange' }]
+    for (const [index, fixture] of fixtures.entries()) {
+      const output = path.join(dir, `review-${fixture.seconds}.mp4`)
+      execFileSync('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', `color=c=${fixture.colour}:s=640x360:r=30:d=${fixture.seconds}`,
+        '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-shortest', '-movflags', '+faststart', output,
+      ], { timeout: 30_000 })
+      assetIds.push(await uploadVideo(output, new Date(Date.now() - index * 60_000), false, apiKey, baseUrl))
+    }
+    const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds }, apiKey)
+    return { id: album.id, name: album.albumName, assetIds }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 /** Seeds an album that shows a photo, a video and another photo, in that order. */
 export async function seedVideoBetweenPhotos(
   albumName: string,
@@ -45,21 +88,21 @@ export async function seedVideoBetweenPhotos(
   return { ...album, assetIds: [...album.assetIds, id] }
 }
 
-async function uploadVideo(
+export async function uploadVideo(
   fixture: string,
   takenAt: Date,
   expectTranscode: boolean,
   apiKey: string,
   baseUrl: string,
 ): Promise<string> {
-  const original = readFileSync(path.join(FIXTURES_DIR, fixture))
+  const original = readFileSync(path.resolve(FIXTURES_DIR, fixture))
   const timestamp = takenAt.toISOString()
   const form = new FormData()
   form.append('deviceAssetId', `e2e-video-${Date.now()}`)
   form.append('deviceId', 'e2e-device')
   form.append('fileCreatedAt', timestamp)
   form.append('fileModifiedAt', timestamp)
-  form.append('assetData', new Blob([original], { type: 'video/mp4' }), fixture)
+  form.append('assetData', new Blob([original], { type: 'video/mp4' }), path.basename(fixture))
   const { id } = await api<{ id: string }>(baseUrl, 'POST', '/assets', form, apiKey)
   await waitForVideoProcessing(baseUrl, apiKey, id, original, expectTranscode)
   return id
@@ -74,16 +117,25 @@ async function waitForVideoProcessing(
 ): Promise<void> {
   const headers = { 'x-api-key': apiKey }
   const deadline = Date.now() + TRANSCODE_TIMEOUT_MS
+  let thumbnailStatus: number | undefined
+  let playbackStatus: number | undefined
   while (Date.now() < deadline) {
     const thumbnail = await fetch(`${baseUrl}/api/assets/${assetId}/thumbnail?size=preview`, { headers })
+    thumbnailStatus = thumbnail.status
     await thumbnail.arrayBuffer()
-    const playback = await fetch(`${baseUrl}/api/assets/${assetId}/video/playback`, { headers })
-    const served = Buffer.from(await playback.arrayBuffer())
-    const isTranscoded = playback.ok && !served.equals(original)
-    if (thumbnail.ok && playback.ok && isTranscoded === expectTranscode) return
+    // A preview is required anyway. Do not repeatedly download a large original
+    // while the server is still generating its thumbnail.
+    if (thumbnail.ok) {
+      const playback = await fetch(`${baseUrl}/api/assets/${assetId}/video/playback`, { headers })
+      playbackStatus = playback.status
+      const served = Buffer.from(await playback.arrayBuffer())
+      const isTranscoded = playback.ok && !served.equals(original)
+      if (playback.ok && isTranscoded === expectTranscode) return
+    }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   throw new Error(
-    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${TRANSCODE_TIMEOUT_MS} ms`,
+    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${TRANSCODE_TIMEOUT_MS} ms` +
+    ` (preview HTTP ${thumbnailStatus ?? 'not requested'}, playback HTTP ${playbackStatus ?? 'not requested'})`,
   )
 }

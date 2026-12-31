@@ -10,14 +10,15 @@ import android.widget.ProgressBar
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.bumptech.glide.Glide
 import com.zeuskartik.mediaslider.R
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import timber.log.Timber
 
 /**
  * Fullscreen video surface + ExoPlayer. Transport controls live in [MediaSliderView]'s
@@ -43,11 +44,13 @@ class ExoPlayerView(
     private var player: ExoPlayer? = null
 
     private var playerView: PlayerView? = null
+    internal val videoPlayback = VideoPlaybackSource()
 
     /** What the video is drawn on, or null while only the unread stream can tell. */
     var videoSurface: VideoSurface? = null
         private set
     private var awaitingFirstFrame = false
+    internal var playbackActive = false
 
     init {
         LayoutInflater.from(context).inflate(R.layout.video_item, this, true)
@@ -61,11 +64,14 @@ class ExoPlayerView(
         config: MediaSliderConfiguration,
         renderersFactory: NextRenderersFactory,
         listener: ExoPlayerListener,
+        hasLiveVideo: Boolean = false,
         onPlayerError: (ExoPlayer, Exception) -> Boolean
     ) {
         player = ExoPlayer.Builder(context)
             .setRenderersFactory(renderersFactory)
-            .setLoadControl(if (config.playback.useLargeVideoBuffer) largeVideoLoadControl() else DefaultLoadControl())
+            .setLoadControl(
+                videoLoadControl(config.playback.preferLiveVideo, hasLiveVideo, config.playback.useLargeVideoBuffer)
+            )
             .build()
         if (!config.playback.isVideoSoundEnable) player?.volume = 0f
         initialVideoSurface(orientation, surfaceViewFailed)?.let { showOn(it, config) }
@@ -87,22 +93,36 @@ class ExoPlayerView(
                         loadingView.visibility = View.GONE
                     }
                 }
-                listener.onPlaybackStateChanged(playbackState)
+                if (playbackActive) {
+                    player?.let {
+                        videoPlayback.onPlaybackStateChanged(playbackState, it.currentPosition, it.bufferedPosition)
+                    }
+                    listener.onPlaybackStateChanged(playbackState)
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                listener.onIsPlayingChanged(isPlaying)
+                if (playbackActive) listener.onIsPlayingChanged(isPlaying)
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoPlayback.onVideoSizeChanged(videoSize.width, videoSize.height)
             }
 
             override fun onRenderedFirstFrame() {
+                videoPlayback.onRenderedFirstFrame()
                 awaitingFirstFrame = false
                 hidePosterOverlay()
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                // if not handled, let listener handle it
-                if (!onPlayerError(player!!, error)) {
-                    listener.onPlayerError(error)
+                if (!playbackActive) {
+                    Timber.tag("SlideshowPreload").w("Offscreen video failed: %s", error.errorCodeName)
+                    discardPreload()
+                } else if (!videoPlayback.tryFallback(error)) {
+                    player?.let { current ->
+                        if (!onPlayerError(current, error)) listener.onPlayerError(error)
+                    }
                 }
             }
         })
@@ -161,7 +181,9 @@ class ExoPlayerView(
     }
 
     fun releasePlayer() {
+        playbackActive = false
         clearPoster()
+        videoPlayback.clear()
         player?.release()
         player = null
     }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import nl.giejay.android.tv.immich.api.model.Album
+import nl.giejay.android.tv.immich.api.model.AlbumAssetRequest
 import nl.giejay.android.tv.immich.api.model.Asset
 import nl.giejay.android.tv.immich.api.model.AssetResponse
 import nl.giejay.android.tv.immich.api.model.MapMarker
@@ -20,6 +21,7 @@ import nl.giejay.android.tv.immich.api.model.PhotoSearchRequest
 import nl.giejay.android.tv.immich.api.model.PeopleResponse
 import nl.giejay.android.tv.immich.api.model.SearchRequest
 import nl.giejay.android.tv.immich.api.model.UpdateAssetRequest
+import nl.giejay.android.tv.immich.api.model.MoveAssetToTrashRequest
 import nl.giejay.android.tv.immich.api.model.SearchResponse
 import nl.giejay.android.tv.immich.api.model.TimeBucketSummary
 import nl.giejay.android.tv.immich.api.model.TimelineAsset
@@ -39,6 +41,7 @@ import nl.giejay.android.tv.immich.shared.prefs.SIMILAR_ASSETS_YEARS_BACK
 import nl.giejay.android.tv.immich.shared.util.Utils.pmap
 import okhttp3.MediaType.Companion.toMediaType
 import retrofit2.Retrofit
+import retrofit2.Response
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -66,6 +69,7 @@ data class ApiClientConfig(
 // Immich rejects /search/metadata and /search/random requests with a size above 1000 (400 Bad Request)
 const val MAX_SEARCH_PAGE_SIZE = 1000
 private const val MAX_CONCURRENT_SIMILAR_REQUESTS = 4
+private const val HTTP_NO_CONTENT = 204
 
 // internal so app/src/test can call it directly without instantiating ApiClient/Retrofit
 internal fun buildListAssetsSearchRequest(
@@ -162,6 +166,20 @@ class ApiClient(private val config: ApiClientConfig) {
 
     suspend fun listAlbums(assetId: Option<String> = None): Either<String, List<Album>> {
         return executeAPICall(200) { service.listAlbums(assetId.getOrNull()) }
+    }
+
+    /** Add a reference to the existing asset. A duplicate is already in the requested album. */
+    suspend fun addAssetToAlbum(albumId: String, assetId: String): Either<String, Unit> {
+        return executeAPICall(200) {
+            service.addAssetsToAlbum(albumId, AlbumAssetRequest(listOf(assetId)))
+        }.fold(
+            ifLeft = { Either.Left(it) },
+            ifRight = { results ->
+                val result = results.singleOrNull { it.id == assetId }
+                if (result?.success == true || result?.error == "duplicate") Either.Right(Unit)
+                else Either.Left(result?.errorMessage ?: result?.error ?: "Unknown album update result")
+            },
+        )
     }
 
     suspend fun getAlbum(albumId: String): Either<String, Album> {
@@ -345,6 +363,21 @@ class ApiClient(private val config: ApiClientConfig) {
 
     suspend fun getAsset(id: String): Either<String, Asset> {
         return executeAPICall(200) { service.getAsset(id) }
+    }
+
+    /** Fail closed if Trash is disabled or cannot be verified. */
+    suspend fun moveAssetToTrash(id: String): Either<String, Unit> {
+        val features = executeAPICall(200) { service.getServerFeatures() }
+            .getOrElse { return Either.Left(it) }
+        return if (features.trash) {
+            executeAPICall(HTTP_NO_CONTENT) {
+                val response = service.moveAssetToTrash(MoveAssetToTrashRequest(id))
+                // A successful HTTP 204 intentionally has no body.
+                if (response.code() == HTTP_NO_CONTENT) Response.success(Unit, response.raw()) else response
+            }
+        } else {
+            Either.Left("Trash is disabled on this Immich server")
+        }
     }
 
     suspend fun updateFavorite(id: String, isFavorite: Boolean): Either<String, Asset> {

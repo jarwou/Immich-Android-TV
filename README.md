@@ -69,6 +69,10 @@ When setting up your API key in Immich, make sure to grant the following permiss
 - `tag.read` - Read tag information
 - `timeline.read` - Read timeline data
 
+### Optional TV video review actions
+
+To add a clip to an existing album from the viewer, grant the API key `albumAsset.create` in addition to `album.read`. Immich still enforces album edit access and access to the underlying asset. The action adds an album membership only, not a second video file. It advances after a confirmed successful or already-present result, never after an error.
+
 ## Screenshots
 
 |   |   |   |
