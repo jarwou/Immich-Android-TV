@@ -1,0 +1,61 @@
+name: Relay current Immich CI completion
+
+on:
+  push:
+    branches: [test/ci-relay-base]
+    paths: [.github/workflows/ci-completion-relay.yml]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: immich-ci-completion-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    name: Relay test completion without an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_RUN_ID: '53053317504'
+      TARGET_SHA: '72e18bb496782ffca62af480afb08c7a5b99ff3d'
+      TARGET_BRANCH: test/v9-videos-menu
+      TARGET_PR: '1'
+    steps:
+      - name: Wait for existing candidate run and deliver its result
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$TARGET_RUN_ID"
+          for attempt in $(seq 1 180); do
+            if ! run=$(gh api "$endpoint"); then
+              echo "Could not read workflow run yet; retrying."
+              sleep 30
+              continue
+            fi
+            jq -e --arg sha "$TARGET_SHA" --arg branch "$TARGET_BRANCH"               '.head_sha == $sha and .head_branch == $branch and .path == ".github/workflows/playback-stress.yml"'               <<< "$run" >/dev/null
+            status=$(jq -r '.status' <<< "$run")
+            if [[ "$status" != completed ]]; then
+              echo "Candidate CI is $status"
+              sleep 30
+              continue
+            fi
+            result=$(jq -r '.conclusion' <<< "$run")
+            run_attempt=$(jq -r '.run_attempt' <<< "$run")
+            marker="IMMICH_CI_COMPLETE run=$TARGET_RUN_ID attempt=$run_attempt"
+            comments_endpoint="repos/$GITHUB_REPOSITORY/issues/$TARGET_PR/comments"
+            comments=$(gh api --paginate "$comments_endpoint" --jq '.[].body')
+            if grep -Fxq "$marker" <<< "$comments"; then
+              echo "Completion notification already delivered"
+              exit 0
+            fi
+            body=$(printf '%s\n\nCandidate result: %s\nCommit: %s\nRun: https://github.com/%s/actions/runs/%s\n'               "$marker" "$result" "$TARGET_SHA" "$GITHUB_REPOSITORY" "$TARGET_RUN_ID")
+            gh api --method POST "$comments_endpoint" -f body="$body" --silent
+            echo "Completion notification delivered for $TARGET_RUN_ID ($result)"
+            exit 0
+          done
+          echo "::error::Candidate CI did not complete within the relay window."
+          exit 1
