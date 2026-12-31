@@ -29,6 +29,7 @@ internal class VideoKeyScrubber(
         var motion: VideoScrubMotion? = null
         var resumePlayback = false
         var enabledScrubbingMode = false
+        var renderTrace: VideoScrubRenderTrace? = null
         val holdStartMs = SystemClock.uptimeMillis() + HOLD_START_MS
         val preview = VideoScrubPreviewTarget()
     }
@@ -106,6 +107,7 @@ internal class VideoKeyScrubber(
         val active = gesture
         gesture = null
         handler.removeCallbacks(tick)
+        active?.renderTrace?.close()
         // Restore even if a page changed: the player may be retained for the previous clip.
         if (active?.motion != null && active.enabledScrubbingMode && !active.player.isReleased) {
             active.player.setScrubbingModeEnabled(false)
@@ -121,6 +123,7 @@ internal class VideoKeyScrubber(
             clearDoubleTap()
             active.resumePlayback = player.playWhenReady && !frameStep
             player.pause()
+            active.renderTrace = VideoScrubRenderTrace.start(player)
             // Media3 owns the in-flight seek and coalesces newer targets until a frame is ready.
             active.enabledScrubbingMode = !player.isScrubbingModeEnabled
             if (active.enabledScrubbingMode) player.setScrubbingModeEnabled(true)

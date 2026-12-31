@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { Given, Then, When } from '@cucumber/cucumber'
-import { adb, adbExecutable } from '@giejay/android-e2e-runner/adb'
+import { adb } from '@giejay/android-e2e-runner/adb'
 import { Key } from '@giejay/android-e2e-runner/keys'
 import { byTagMatching, dpadSelect, eventually, holdKey, moveFocusTo, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { log } from '@giejay/android-e2e-runner/log'
 import { seedFrameStepVideo, seedReviewVideoAlbum } from '../support/videos.js'
 import { captureScreenPixels } from '../support/screen_pixels.js'
+import { traceHeldFrames } from '../support/scrub_frame_trace.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const control = (id: string) => byTagMatching(`.*:id/${id}`)
@@ -274,36 +274,6 @@ Then('double-pressing the hidden remote arrows moves to the previous and next cl
 )
 
 
-/** API 36 supports duration-based key injection, so inspect intermediate frames before key-up. */
-async function sampleHeldFrames(key: string, durationMs: number): Promise<number[]> {
-  const udid = process.env.E2E_UDID
-  const command = spawn(adbExecutable(), [
-    ...(udid ? ['-s', udid] : []), 'shell', 'input', 'keyevent', '--duration', String(durationMs), key,
-  ], { stdio: 'ignore' })
-  const completed = new Promise<number | null>((resolve) => {
-    command.once('close', resolve)
-    command.once('error', () => resolve(-1))
-  })
-  const start = Date.now()
-  const frames: number[] = []
-  const sampleTimes: number[] = []
-  let captures = 0
-  // Stop sampling before key-up: the final exact seek is not an intermediate preview.
-  while (Date.now() - start < durationMs - 150) {
-    const captureStarted = Date.now()
-    const frame = renderedFrame()
-    captures++
-    sampleTimes.push(Date.now() - captureStarted)
-    if (Date.now() - start < durationMs && frame !== undefined && frames.at(-1) !== frame) {
-      frames.push(frame)
-    }
-    await new Promise(resolve => setTimeout(resolve, 80))
-  }
-  assert.equal(await completed, 0, 'The remote hold injection failed')
-  log(`hold captures: ${captures}, capture times: ${sampleTimes.join(',')}ms, frame sequence: ${frames.join(',')}`)
-  return frames
-}
-
 Then('holding each timeline arrow at half speed renders several moving previews before release',
   { timeout: 90_000 }, async () => {
     await moveFocusTo(seek)
@@ -311,15 +281,18 @@ Then('holding each timeline arrow at half speed renders several moving previews 
     const expectedDelta = (heldMs - 400) * 0.5
     for (const direction of [1, -1]) {
       const before = await settledPausedPosition()
-      const frames = await sampleHeldFrames(direction > 0 ? 'KEYCODE_DPAD_RIGHT' : 'KEYCODE_DPAD_LEFT', heldMs)
+      const frames = await traceHeldFrames(direction > 0 ? 'KEYCODE_DPAD_RIGHT' : 'KEYCODE_DPAD_LEFT', heldMs)
       const after = await settledPausedPosition()
       const distance = direction * (after - before)
       log(`hold ${direction > 0 ? 'forward' : 'reverse'}: ${frames.length} distinct rendered frames, ${distance}ms travelled`)
-      assert.ok(frames.length >= 5, `Only ${frames.length} distinct frames rendered during the hold`)
+      assert.ok(new Set(frames.map(frame => frame.ptsUs)).size >= 5,
+        `Only ${frames.length} distinct frames released to the surface during the hold`)
       for (let i = 1; i < frames.length; i++) {
-        const delta = ((frames[i] - frames[i - 1]) * direction + 64) % 64
-        assert.ok(delta > 0 && delta < 32, `Unexpected preview direction ${frames[i - 1]} -> ${frames[i]}`)
+        const delta = (frames[i].ptsUs - frames[i - 1].ptsUs) * direction
+        assert.ok(delta > 0, `Unexpected preview direction ${frames[i - 1].ptsUs} -> ${frames[i].ptsUs}`)
       }
+      assert.ok(frames.at(-1)!.releaseUs - frames[0].releaseUs >= 500_000,
+        'Preview frames must continue rendering during the hold, not arrive in one burst')
       assert.ok(Math.abs(distance - expectedDelta) <= 300,
         `Configured 0.5x hold should move ${expectedDelta}ms; moved ${distance}ms`)
       assert.equal(await $(play).getAttribute('content-desc'), 'Play')
