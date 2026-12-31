@@ -3,7 +3,7 @@ import { $, $$ } from '@wdio/globals'
 import { Given, Then, When } from '@cucumber/cucumber'
 import { clearAndLaunchApp } from '@giejay/android-e2e-runner/device'
 import { Key } from '@giejay/android-e2e-runner/keys'
-import { byTag, byTagMatching, byText, dpadSelect, eventually, pressKey, waitForGone, waitForVisible } from '@giejay/android-e2e-runner/ui'
+import { byTag, byTagMatching, byText, dpadSelect, eventually, moveFocusTo, pressKey, waitForGone, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { api, immichUrl } from '../support/immich.js'
 import { chooseApiKeySignIn, enterServerAndKey } from '../support/sign_in.js'
 import type { ImmichWorld } from '../support/world.js'
@@ -28,6 +28,13 @@ Given('the app is signed in with all seeded albums selected for the screensaver'
     await pressKey(Key.Back)
     await browser.pause(400)
     if (await $(byTag('albums_screen')).isDisplayed()) await pressKey(Key.Back)
+    await waitForVisible(byTag('pref_row_screensaver_albums'))
+    // The debug launch extras also set ALBUMS; reproduce that preference through the real UI.
+    await dpadSelect(byTag('pref_row_screensaver_type'))
+    await waitForVisible(byTag('pref_option_screensaver_type=ALBUMS'))
+    await dpadSelect(byTag('pref_option_screensaver_type=ALBUMS'))
+    await eventually('screensaver type is Albums', async () =>
+      await $(byTag('pref_row_screensaver_type')).$(byText('Albums')).isExisting())
     await waitForVisible(byTag('pref_row_screensaver_albums'))
   } else {
     clearAndLaunchApp({
@@ -80,8 +87,17 @@ async function selectSeededAlbums(ids: string[]): Promise<void> {
 When('I open the Screensaver settings category', openScreensaverSettings)
 
 When('I start the screensaver from Settings', async function (this: ImmichWorld) {
+  const startNow = byTag('pref_row_screensaver_start_now')
+  // Returning from the lazy album picker can leave Start now above the visible rows.
+  if (!(await $(startNow).isDisplayed())) {
+    await moveFocusTo(byTag('pref_row_screensaver_type'))
+    for (let i = 0; i < 4 && !(await $(startNow).isDisplayed()); i++) {
+      await pressKey(Key.Up)
+    }
+  }
+  await waitForVisible(startNow)
   startTimeByWorld.set(this, Date.now())
-  await dpadSelect(byTag('pref_row_screensaver_start_now'))
+  await dpadSelect(startNow)
 })
 
 Then('the screensaver slider appears quickly', async function (this: ImmichWorld) {

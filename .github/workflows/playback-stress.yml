@@ -29,6 +29,7 @@ jobs:
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
           V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
+          V9_SCREENSAVER: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-screensaver]') }}
           FULL_MATRIX: >-
             [
               {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
@@ -65,9 +66,13 @@ jobs:
           smoke = os.environ["V9_SMOKE"] == "true"
           repair = os.environ["V9_REPAIR"] == "true"
           final_check = os.environ["V9_FINAL_CHECK"] == "true"
-          assert sum((preload, compare, smoke, repair, final_check)) <= 1, "Choose one diagnostic scope"
+          screensaver = os.environ["V9_SCREENSAVER"] == "true"
+          assert sum((preload, compare, smoke, repair, final_check, screensaver)) <= 1, "Choose one diagnostic scope"
           assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke), "APK reuse is for full regression"
-          if final_check:
+          if screensaver:
+              slideshow = next(job for job in matrix if job["feature"] == "regression-slideshow")
+              matrix = [dict(slideshow, feature="regression-screensaver-startup")]
+          elif final_check:
               pending = {"regression-slideshow", "regression-account"}
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"

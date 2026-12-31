@@ -74,6 +74,7 @@ if [[ "$feature" == regression-* ]]; then
         regression-browse) suites=(asset_feeds folders photo_search) ;;
         regression-overlays) suites=(camera_settings_overlay clock_overlay_transition merged_portraits overlay_editor overlay_on_request overlay_preload photo_time_overlay) ;;
         regression-slideshow) suites=(play_slideshow slideshow_keep_screen_on screensaver_album_startup seasonal_screensaver_one_day screensaver_server_unreachable) ;;
+        regression-screensaver-startup) suites=(screensaver_album_startup screensaver_server_unreachable) ;;
         regression-account) suites=(people shared_access sign_in home_memories) ;;
         *) echo "::error::Unknown regression group $feature"; exit 1 ;;
     esac
