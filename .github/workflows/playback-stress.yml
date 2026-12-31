@@ -2,7 +2,7 @@ name: Immich TV 9.0.0 candidate
 
 on:
   push:
-    branches: [test/v9-slideshow-preload, test/v9-precision-scrubbing, test/v9-frame-scrubbing]
+    branches: [test/v9-slideshow-preload, test/v9-precision-scrubbing, test/v9-frame-scrubbing, test/v9-videos-menu]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,7 @@ jobs:
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
           V9_SCREENSAVER: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-screensaver]') }}
           SCRUB_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-check]') }}
+          SCRUB_VIDEOS_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-videos-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}
           FULL_MATRIX: >-
             [
@@ -70,9 +71,10 @@ jobs:
           final_check = os.environ["V9_FINAL_CHECK"] == "true"
           screensaver = os.environ["V9_SCREENSAVER"] == "true"
           scrub = os.environ["SCRUB_CHECK"] == "true"
+          scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
           scrub_full = os.environ["SCRUB_FULL"] == "true"
-          assert sum((preload, compare, smoke, repair, final_check, screensaver, scrub, scrub_full)) <= 1, "Choose one diagnostic scope"
-          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke or scrub), "APK reuse is for unchanged application sources"
+          assert sum((preload, compare, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full)) <= 1, "Choose one diagnostic scope"
+          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke or scrub or scrub_videos), "APK reuse is for unchanged application sources"
           if scrub_full:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
@@ -82,9 +84,13 @@ jobs:
                   dict(paced, resolution=480, label="paced-480"),
                   dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
               ])
-          elif scrub:
+          elif scrub or scrub_videos:
               review = next(job for job in matrix if job["feature"] == "regression-review")
-              matrix = [dict(review, feature="video_review", label="precision-scrubbing")]
+              matrix = [dict(
+                  review,
+                  feature="regression-scrub-videos" if scrub_videos else "video_review",
+                  label="scrubbing-and-videos" if scrub_videos else "precision-scrubbing",
+              )]
           elif screensaver:
               slideshow = next(job for job in matrix if job["feature"] == "regression-slideshow")
               matrix = [dict(slideshow, feature="regression-screensaver-startup")]

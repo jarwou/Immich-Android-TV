@@ -69,6 +69,7 @@ feature="${1:-live_video}"
 if [[ "$feature" == regression-* ]]; then
     case "$feature" in
         regression-review) suites=(video_review review_album trash_video live_video vertical_video slideshow_chrome) ;;
+        regression-scrub-videos) suites=(video_review asset_feeds) ;;
         regression-navigation) suites=(navigation settings_navigation content_focus timeline) ;;
         regression-albums) suites=(album_group_by_day album_item_count album_photo_layout album_picker_focus albums browse_album) ;;
         regression-browse) suites=(asset_feeds folders photo_search) ;;

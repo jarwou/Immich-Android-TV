@@ -79,7 +79,10 @@ Feature: Slow motion and fine video scrubbing
     And I press the "down" key 6 times
     Then "pref_option_slider_auto_hide_controls=30" has focus
     When I press the "center" key
-    And I toggle "pref_row_slider_scrub_speed"
+    Then "pref_row_slider_auto_hide_controls" has focus
+    When I press the "down" key 6 times
+    Then "pref_row_slider_scrub_speed" has focus
+    When I press the "center" key
     And I press the "up" key 2 times
     Then "pref_option_slider_scrub_speed=50" has focus
     When I press the "center" key
