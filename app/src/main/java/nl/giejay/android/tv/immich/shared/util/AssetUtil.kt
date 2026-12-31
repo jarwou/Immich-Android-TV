@@ -128,6 +128,7 @@ fun Asset.toSliderItem(
         ApiUtil.getThumbnailUrl(hostName, this.id, "preview", loadEditedPhoto),
         isPanorama = this.isPanoramaImage(),
         isFavorite = this.isFavorite,
+        livePortraitRotation = if (!forceOriginalVideo) livePortraitRotation() else null,
         liveVideoUrl = if (itemType == SliderItemType.VIDEO && !forceOriginalVideo) {
             ApiUtil.getLiveVideoUrl(hostName, this.id)
         } else {

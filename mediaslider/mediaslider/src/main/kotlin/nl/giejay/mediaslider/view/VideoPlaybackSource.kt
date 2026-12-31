@@ -18,6 +18,7 @@ internal class VideoPlaybackSource {
     private var liveVideoFailed = false
     private var directPlaybackFallback: (() -> Unit)? = null
     private var liveFirstFrameStartMs: Long? = null
+    val isLive: Boolean get() = directPlaybackFallback != null
 
     @OptIn(UnstableApi::class)
     fun prepare(

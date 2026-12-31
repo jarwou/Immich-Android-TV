@@ -17,7 +17,13 @@ import androidx.media3.ui.PlayerView
 import com.bumptech.glide.Glide
 import com.zeuskartik.mediaslider.R
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import nl.giejay.mediaslider.model.LivePortraitRotation
+import nl.giejay.mediaslider.model.PortraitQuarterTurn
 import timber.log.Timber
 
 /**
@@ -37,6 +43,7 @@ class ExoPlayerView(
     context: Context,
     private val orientation: Int,
     private val surfaceViewFailed: Boolean,
+    private val livePortraitRotation: LivePortraitRotation? = null,
 ) : FrameLayout(context) {
     private val surfaceContainer: FrameLayout
     private val posterView: ImageView
@@ -45,6 +52,11 @@ class ExoPlayerView(
 
     private var playerView: PlayerView? = null
     internal val videoPlayback = VideoPlaybackSource()
+    private val viewScope = MainScope()
+    private var rotationLookup: Job? = null
+    private var portraitTurn = (livePortraitRotation as? LivePortraitRotation.Known)?.turn
+    private var manualTurn: PortraitQuarterTurn? = null
+    private var decodedSize: VideoSize? = null
 
     /** What the video is drawn on, or null while only the unread stream can tell. */
     var videoSurface: VideoSurface? = null
@@ -57,6 +69,7 @@ class ExoPlayerView(
         surfaceContainer = findViewById(R.id.video_surface_container)
         posterView = findViewById(R.id.video_poster)
         loadingView = findViewById(R.id.video_loading)
+        surfaceContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyManualTurn() }
     }
 
     @OptIn(UnstableApi::class)
@@ -79,7 +92,7 @@ class ExoPlayerView(
         player?.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 // Also called without tracks when the player is reset; the next stream decides then.
-                if (!tracks.isEmpty) showOn(tracks.videoSurface(surfaceViewFailed), config)
+                updateTracks(tracks, config)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -107,6 +120,7 @@ class ExoPlayerView(
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 videoPlayback.onVideoSizeChanged(videoSize.width, videoSize.height)
+                if (livePortraitRotation != null) updateDecodedSize(videoSize, config)
             }
 
             override fun onRenderedFirstFrame() {
@@ -126,6 +140,47 @@ class ExoPlayerView(
                 }
             }
         })
+    }
+
+    private fun updateTracks(tracks: Tracks, config: MediaSliderConfiguration) {
+        if (tracks.isEmpty) {
+            manualTurn = null
+            decodedSize = null
+            applyManualTurn()
+        } else {
+            updateVideoSurface(tracks, config)
+            resolvePortraitRotation(tracks, config)
+        }
+    }
+
+    private fun updateDecodedSize(videoSize: VideoSize, config: MediaSliderConfiguration) {
+        decodedSize = videoSize
+        player?.currentTracks?.takeUnless { it.isEmpty }?.let {
+            updateVideoSurface(it, config)
+            resolvePortraitRotation(it, config)
+        }
+    }
+
+    private fun updateVideoSurface(tracks: Tracks, config: MediaSliderConfiguration) {
+        manualTurn = portraitTurn?.takeIf { tracks.mayBeMissingLivePortraitRotation(videoPlayback.isLive, decodedSize) }
+        showOn(tracks.videoSurface(surfaceViewFailed, manualTurn), config)
+        applyManualTurn()
+    }
+
+    private fun resolvePortraitRotation(tracks: Tracks, config: MediaSliderConfiguration) {
+        val lookup = livePortraitRotation as? LivePortraitRotation.Lookup ?: return
+        if (rotationLookup != null) return
+        if (!tracks.mayBeMissingLivePortraitRotation(videoPlayback.isLive, decodedSize)) return
+        rotationLookup = viewScope.launch {
+            portraitTurn = lookup.resolve()
+            // The player might have switched to direct playback while the detail request was in flight.
+            player?.currentTracks?.takeUnless { it.isEmpty }?.let { updateVideoSurface(it, config) }
+        }
+    }
+
+    private fun applyManualTurn() {
+        val view = playerView ?: return
+        view.layoutForPortraitTurn(surfaceContainer.width, surfaceContainer.height, manualTurn)
     }
 
     private fun showOn(surface: VideoSurface, config: MediaSliderConfiguration) {
@@ -182,6 +237,7 @@ class ExoPlayerView(
 
     fun releasePlayer() {
         playbackActive = false
+        viewScope.cancel()
         clearPoster()
         videoPlayback.clear()
         player?.release()

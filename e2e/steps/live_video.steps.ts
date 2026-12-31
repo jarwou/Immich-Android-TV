@@ -151,3 +151,10 @@ Then('the live player reports a {int} by {int} video', (width: number, height: n
     throw new Error(`The live player did not report a ${width}x${height} video:\n${logs}`)
   }
 })
+
+Then('the live player has rendered a first frame', { timeout: 45_000 }, async () => {
+  await eventually('the live decoder rendered a first frame', async () => {
+    const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+    return logs.includes('Live first frame in')
+  }, 35_000)
+})

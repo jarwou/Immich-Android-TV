@@ -75,6 +75,7 @@ class ScreenSlidePagerAdapter(private val context: Context,
                 context,
                 orientation = model.mainItem.orientation,
                 surfaceViewFailed = failedPositions.contains(model.url),
+                livePortraitRotation = model.mainItem.livePortraitRotation,
             )
             view = videoView
             videoView.setupPlayer(

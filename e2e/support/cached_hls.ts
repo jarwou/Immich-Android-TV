@@ -3,7 +3,7 @@ import { createServer, request, type IncomingMessage, type ServerResponse } from
 import { log } from '@giejay/android-e2e-runner/log'
 
 type CachedResponse = { bytes: Buffer; contentType: string }
-type CachedAsset = { basePath: string; sessionPath: string; files: Map<string, CachedResponse> }
+export type CachedAsset = { basePath: string; sessionPath: string; files: Map<string, CachedResponse> }
 
 async function download(url: URL, headers: Record<string, string>): Promise<Buffer> {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(35_000) })
@@ -95,6 +95,11 @@ export type CachedHlsProxy = {
 export async function startCachedHlsProxy(serverUrl: string, assetIds: string[], apiKey: string, segmentIntervalMs = 0): Promise<CachedHlsProxy> {
   const assets: CachedAsset[] = []
   for (const id of assetIds) assets.push(await captureAsset(serverUrl, id, apiKey))
+  return startPreparedHlsProxy(serverUrl, assets, segmentIntervalMs)
+}
+
+/** Serve prepared fixture bytes using the same HTTP paths, pacing and forwarding as recorded HLS. */
+export async function startPreparedHlsProxy(serverUrl: string, assets: CachedAsset[], segmentIntervalMs = 0): Promise<CachedHlsProxy> {
   const segmentHits = new Map(assets.map(asset => [asset.basePath, 0]))
   assert.ok(Number.isFinite(segmentIntervalMs) && segmentIntervalMs >= 0, 'Invalid segment interval')
   // Approximate sequential segment production with independent clocks for each clip.
