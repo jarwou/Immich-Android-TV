@@ -62,8 +62,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Use one emulator and one test-runner session per group. The pinned runner's
+# --feature flag is a literal substring, so a dedicated subdirectory selects
+# precisely the copied scenarios without changing their contents or assertions.
+feature="${1:-live_video}"
+if [[ "$feature" == regression-* ]]; then
+    case "$feature" in
+        regression-review) suites=(video_review review_album trash_video live_video vertical_video slideshow_chrome) ;;
+        regression-navigation) suites=(navigation settings_navigation content_focus timeline) ;;
+        regression-albums) suites=(album_group_by_day album_item_count album_photo_layout album_picker_focus albums browse_album) ;;
+        regression-browse) suites=(asset_feeds folders photo_search) ;;
+        regression-overlays) suites=(camera_settings_overlay clock_overlay_transition merged_portraits overlay_editor overlay_on_request overlay_preload photo_time_overlay) ;;
+        regression-slideshow) suites=(play_slideshow slideshow_keep_screen_on screensaver_album_startup seasonal_screensaver_one_day) ;;
+        regression-account) suites=(people shared_access sign_in) ;;
+        *) echo "::error::Unknown regression group $feature"; exit 1 ;;
+    esac
+    selected_dir="features/ci-selected-$feature"
+    rm -rf "$selected_dir"
+    mkdir -p "$selected_dir"
+    for suite in "${suites[@]}"; do
+        cp "features/$suite.feature" "$selected_dir/"
+    done
+    echo "Selected regression features: ${suites[*]}"
+    feature="ci-selected-$feature"
+fi
 status=0
-npm run test:android -- --skip-static --slots 1 --feature "${1:-live_video}" || status=$?
+npm run test:android -- --skip-static --slots 1 --feature "$feature" || status=$?
 # Emit concise scenario evidence in the workflow log, even without downloading the report ZIP.
 node --input-type=module -e '
     import fs from "node:fs";

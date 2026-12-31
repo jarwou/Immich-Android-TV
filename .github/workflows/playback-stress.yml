@@ -36,7 +36,20 @@ jobs:
               {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0},
               {"mode":"paced","codec":"h264","resolution":720,"feature":"playback_cached_stress","segment_interval":1000},
               {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000}
+              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-review","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-navigation","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-albums","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-browse","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-overlays","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-slideshow","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-account","segment_interval":0},
+              {"mode":"prepared","codec":"h264","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
+              {"mode":"prepared","codec":"hevc","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0,"label":"encoder-cpu-1_5","cpu_limit":"1.5"},
+              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1800,"label":"slower-segments"},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"performance","segment_interval":0,"run_slow":"1"},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"large_album_library","segment_interval":0,"run_slow":"1"}
             ]
         run: |
           python3 - <<'PY'
@@ -99,6 +112,8 @@ jobs:
       - name: Build optimised APK, unit tests and static analysis
         if: env.REUSE_APK != 'true'
         run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+      - name: Record candidate APK checksum
+        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: immich-tv-preload-candidate
@@ -111,7 +126,7 @@ jobs:
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     name: ${{ matrix.mode }} (${{ matrix.feature }}, ${{ matrix.codec }} ${{ matrix.resolution }}p) ${{ matrix.label || '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -119,6 +134,7 @@ jobs:
         include: ${{ fromJSON(needs.build.outputs.test_matrix) }}
     env:
       E2E_OPTIMIZED: '1'
+      E2E_RUN_SLOW: ${{ matrix.run_slow || '0' }}
       E2E_STRESS_MODE: ${{ matrix.mode }}
       E2E_STRESS_CODEC: ${{ matrix.codec }}
       E2E_STRESS_RESOLUTION: ${{ matrix.resolution }}
@@ -189,6 +205,9 @@ jobs:
         with:
           name: immich-tv-preload-candidate
           path: app/build/outputs/apk/optimizedTest
+
+      - name: Record downloaded candidate APK checksum
+        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
 
       - name: Install E2E dependencies and Appium driver
         working-directory: e2e
