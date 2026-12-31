@@ -6,7 +6,9 @@ import { immichUrl, seedManyAlbums } from '../support/immich.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const PREFIX = 'Bulk'
-const APP_PACKAGE = 'nl.giejay.android.tv.immich.debug'
+const APP_PACKAGE = process.env.E2E_OPTIMIZED === '1'
+  ? 'nl.giejay.android.tv.immich.optimized'
+  : 'nl.giejay.android.tv.immich.debug'
 // Seeded first, so with the default newest-first sort it is the very last card of the grid.
 const LAST_ALBUM = `${PREFIX} 0001`
 const SCROLL_PAUSE_MS = 120

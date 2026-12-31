@@ -27,6 +27,7 @@ jobs:
           PRELOAD_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[preload-only]') }}
           ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
+          V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
           FULL_MATRIX: >-
             [
               {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
@@ -61,9 +62,17 @@ jobs:
           preload = os.environ["PRELOAD_ONLY"] == "true"
           compare = os.environ["ENCODER_COMPARE"] == "true"
           smoke = os.environ["V9_SMOKE"] == "true"
-          assert sum((preload, compare, smoke)) <= 1, "Choose one diagnostic scope"
+          repair = os.environ["V9_REPAIR"] == "true"
+          assert sum((preload, compare, smoke, repair)) <= 1, "Choose one diagnostic scope"
           assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke), "APK reuse is for full regression"
-          if smoke:
+          if repair:
+              failed_features = {"regression-navigation", "regression-browse", "regression-account",
+                                 "regression-slideshow", "performance", "large_album_library"}
+              matrix = [job for job in matrix if job["feature"] in failed_features
+                        or (job["mode"] == "live" and job["resolution"] == 480)]
+              live480 = next(job for job in matrix if job["mode"] == "live")
+              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"))
+          elif smoke:
               matrix = [
                   job for job in matrix
                   if job["resolution"] == 1080 and (
@@ -93,7 +102,7 @@ jobs:
         if: env.REUSE_V9_APK == 'true'
         run: |
           git fetch --no-tags --depth=1 origin "$VERIFIED_V9_COMMIT"
-          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/run-live-video-ci.sh' ':(exclude)e2e/steps/video_review.steps.ts'
+          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/run-live-video-ci.sh' ':(exclude)e2e/steps/video_review.steps.ts' ':(exclude)e2e/steps/shared_access.steps.ts' ':(exclude)e2e/steps/large_album_library.steps.ts' ':(exclude)e2e/steps/screensaver_album_startup.steps.ts'
           echo "Reusing version 9 APK already built and unit/static verified in run 52892156165"
       - name: Download exact previously verified v9 APK
         if: env.REUSE_V9_APK == 'true'

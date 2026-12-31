@@ -3,6 +3,7 @@ import { Given, Then } from '@cucumber/cucumber'
 import { clearAndLaunchApp } from '@giejay/android-e2e-runner/device'
 import { byTag, byText, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { immichUrl } from '../support/immich.js'
+import { chooseApiKeySignIn, enterServerAndKey } from '../support/sign_in.js'
 import {
   ensureViewerApiKey,
   favoriteAsOwner,
@@ -42,12 +43,17 @@ Given('the viewer account has a partner who is not shown in the timeline', async
 
 Given('the app is signed in as the viewer account', async function (this: ImmichWorld) {
   const viewerKey = await ensureViewerApiKey(immichUrl(), this.requireApiKey())
-  clearAndLaunchApp({
-    extras: {
-      e2e_host_name: this.serverUrlFromDevice,
-      e2e_api_key: viewerKey,
-    },
-  })
+  if (process.env.E2E_OPTIMIZED === '1') {
+    await chooseApiKeySignIn()
+    await enterServerAndKey(this.serverUrlFromDevice, viewerKey)
+  } else {
+    clearAndLaunchApp({
+      extras: {
+        e2e_host_name: this.serverUrlFromDevice,
+        e2e_api_key: viewerKey,
+      },
+    })
+  }
   await waitForVisible(byText('Albums'), 30_000)
 })
 

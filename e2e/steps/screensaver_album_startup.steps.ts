@@ -1,33 +1,80 @@
 import assert from 'node:assert/strict'
 import { Given, Then, When } from '@cucumber/cucumber'
 import { clearAndLaunchApp } from '@giejay/android-e2e-runner/device'
-import { byTag, byTagMatching, byText, dpadSelect, waitForGone, waitForVisible } from '@giejay/android-e2e-runner/ui'
+import { Key } from '@giejay/android-e2e-runner/keys'
+import { byTag, byTagMatching, byText, dpadSelect, pressKey, waitForGone, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { api, immichUrl } from '../support/immich.js'
+import { chooseApiKeySignIn, enterServerAndKey } from '../support/sign_in.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const MAX_STARTUP_MS = 10_000
 
 const startTimeByWorld = new WeakMap<ImmichWorld, number>()
 
-Given('the app is signed in with all seeded albums selected for the screensaver', async function (this: ImmichWorld) {
+Given('the app is signed in with all seeded albums selected for the screensaver', { timeout: 10 * 60_000 }, async function (this: ImmichWorld) {
   const albums = await api<Array<{ id: string }>>(immichUrl(), 'GET', '/albums', undefined, this.requireApiKey())
   assert.ok(albums.length >= 60, `Expected at least 60 seeded albums, found ${albums.length}`)
-  clearAndLaunchApp({
-    extras: {
-      e2e_host_name: this.serverUrlFromDevice,
-      e2e_api_key: this.requireApiKey(),
-      e2e_screensaver_albums: albums.map((a) => a.id).join(','),
-    },
-  })
-  await waitForVisible(byText('Albums'), 30_000)
+  if (process.env.E2E_OPTIMIZED === '1') {
+    // The release APK intentionally does not accept debug authentication or preference extras.
+    await chooseApiKeySignIn()
+    await enterServerAndKey(this.serverUrlFromDevice, this.requireApiKey())
+    await waitForVisible(byText('Albums'), 30_000)
+    await openScreensaverSettings()
+    await dpadSelect(byTag('pref_row_screensaver_albums'))
+    await waitForVisible(byTag('albums_screen'), 60_000)
+    await selectSeededAlbums(albums.map((album) => album.id))
+    // Back from a scrolled grid first returns to its top, then closes the picker.
+    await pressKey(Key.Back)
+    await browser.pause(400)
+    if (await $(byTag('albums_screen')).isDisplayed()) await pressKey(Key.Back)
+    await waitForVisible(byTag('pref_row_screensaver_albums'))
+  } else {
+    clearAndLaunchApp({
+      extras: {
+        e2e_host_name: this.serverUrlFromDevice,
+        e2e_api_key: this.requireApiKey(),
+        e2e_screensaver_albums: albums.map((a) => a.id).join(','),
+      },
+    })
+    await waitForVisible(byText('Albums'), 30_000)
+  }
 })
 
-When('I open the Screensaver settings category', async () => {
+async function openScreensaverSettings(): Promise<void> {
+  if (await $(byTag('pref_row_screensaver_albums')).isDisplayed()) return
   await dpadSelect(byTag('nav_item_SETTINGS'))
   await waitForVisible(byTag('settings_hub_screen'))
   await dpadSelect(byTag('settings_category_SCREENSAVER'))
   await waitForVisible(byTag('pref_row_screensaver_albums'))
-})
+}
+
+async function selectSeededAlbums(ids: string[]): Promise<void> {
+  const remaining = new Set(ids.map((id) => `album_card_${id}`))
+  await waitForVisible(byTagMatching('album_card_.*'), 30_000)
+  let noProgress = 0
+  // Keep each selection on the real picker. Its grid is lazy, so only use currently displayed cards.
+  while (remaining.size > 0) {
+    const before = remaining.size
+    const cards = await $(byTagMatching('album_card_.*'))
+    const visibleTags: string[] = []
+    for (const card of cards) {
+      if (!(await card.isDisplayed())) continue
+      const tag = await card.getAttribute('resource-id')
+      if (tag && remaining.has(tag)) visibleTags.push(tag)
+    }
+    for (const tag of visibleTags) {
+      await dpadSelect(byTag(tag))
+      remaining.delete(tag)
+    }
+    if (remaining.size === 0) break
+    noProgress = remaining.size === before ? noProgress + 1 : 0
+    assert.ok(noProgress < 5, `Album picker stopped making progress with ${remaining.size} albums left`)
+    await pressKey(Key.Down)
+    await browser.pause(300)
+  }
+}
+
+When('I open the Screensaver settings category', openScreensaverSettings)
 
 When('I start the screensaver from Settings', async function (this: ImmichWorld) {
   startTimeByWorld.set(this, Date.now())
