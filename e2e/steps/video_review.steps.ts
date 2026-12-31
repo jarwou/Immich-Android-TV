@@ -76,8 +76,26 @@ Then('the seek bar moves forward and backward by half a second while paused', as
   await expectPosition(start)
 })
 
+// A play/pause icon changes immediately, while the displayed clock updates on its own poll.
+// Measure a settled pause rather than a stale timestamp from just before the pause.
+async function settledPausedPosition(): Promise<number> {
+  let latest: number | undefined
+  let stableSince = Date.now()
+  await eventually('paused review position has settled', async () => {
+    const value = await positionMs()
+    if (value !== latest || await $(play).getAttribute('content-desc') !== 'Play') {
+      latest = value
+      stableSince = Date.now()
+      return false
+    }
+    return Date.now() - stableSince >= 750
+  }, 8_000)
+  assert.ok(latest !== undefined, 'Paused position was not sampled')
+  return latest
+}
+
 Then('the remote D-pad moves forward and backward by half a second while paused', async () => {
-  const start = await positionMs()
+  const start = await settledPausedPosition()
   await pressKey(Key.Back)
   await pressKey(Key.Right)
   await browser.pause(400)

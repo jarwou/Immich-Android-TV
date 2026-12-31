@@ -101,6 +101,28 @@ node --input-type=module -e '
 grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
 grep -hE "STRESS RESULT|Live first-frame latency|Clip transition took" reports/runs/*/logs/playback*.log 2>/dev/null || true
 grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous" reports/diagnostics/logcat-*.log 2>/dev/null || true
+# The runner labels scenarios passing on retry as flaky and exits successfully.
+# Preserve that evidence: a recovered device connection is allowed, an app assertion is not.
+if (( status == 0 )); then
+    node --input-type=module -e '
+        import fs from "node:fs";
+        const runs = fs.readdirSync("reports/runs").sort().reverse();
+        const dir = "reports/runs/" + runs[0];
+        const report = JSON.parse(fs.readFileSync(dir + "/results.json", "utf8"));
+        const attempts = fs.readdirSync(dir + "/results").filter(f => f.endsWith(".json"))
+            .map(f => JSON.parse(fs.readFileSync(dir + "/results/" + f, "utf8")));
+        const infra = /instrumentation process is not running|device offline|device .+ not found|Could not proxy command.*socket hang up/i;
+        let assertionFlake = false;
+        for (const s of report.scenarios.filter(s => s.status === "flaky")) {
+            const failures = attempts.filter(a => a.name === s.name && a.status === "failed");
+            const recoveredInfra = failures.length > 0 && failures.every(a => infra.test(a.error || ""));
+            console.log((recoveredInfra ? "Recovered infrastructure error: " : "Unresolved assertion flake: ") + s.name);
+            for (const failure of failures) console.log((failure.error || "No error recorded").split("\n")[0]);
+            if (!recoveredInfra) assertionFlake = true;
+        }
+        process.exit(assertionFlake ? 1 : 0);
+    ' || status=$?
+fi
 adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 || true
 if [[ -f reports/diagnostics/live-encoder.log ]]; then
     grep "^SEGMENT " reports/diagnostics/live-encoder.log | sort -u || true

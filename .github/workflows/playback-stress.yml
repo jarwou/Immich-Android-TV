@@ -14,6 +14,10 @@ jobs:
     name: Build and verify version 9.0.0 candidate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      REUSE_V9_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[reuse-v9-full]') }}
+      VERIFIED_V9_COMMIT: 9d63c0a1d936c9c0bb36be3b750ca0a539210c7b
+      VERIFIED_V9_APK_SHA256: f5f73e14d06a70977222e826688af1da08ca513905465da73b74d889954d49d8
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
     steps:
@@ -58,6 +62,7 @@ jobs:
           compare = os.environ["ENCODER_COMPARE"] == "true"
           smoke = os.environ["V9_SMOKE"] == "true"
           assert sum((preload, compare, smoke)) <= 1, "Choose one diagnostic scope"
+          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke), "APK reuse is for full regression"
           if smoke:
               matrix = [
                   job for job in matrix
@@ -84,17 +89,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Verify only the approved test harness files changed
+        if: env.REUSE_V9_APK == 'true'
+        run: |
+          git fetch --no-tags --depth=1 origin "$VERIFIED_V9_COMMIT"
+          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/run-live-video-ci.sh' ':(exclude)e2e/steps/video_review.steps.ts'
+          echo "Reusing version 9 APK already built and unit/static verified in run 52892156165"
+      - name: Download exact previously verified v9 APK
+        if: env.REUSE_V9_APK == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52892156165
+          name: immich-tv-v9-preload-candidate
+          path: app/build/outputs/apk/optimizedTest
+      - name: Confirm identical candidate APK checksum
+        if: env.REUSE_V9_APK == 'true'
+        run: |
+          printf '%s  %s\n' "$VERIFIED_V9_APK_SHA256" app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk | sha256sum --check
       - uses: actions/setup-java@v4
+        if: env.REUSE_V9_APK != 'true'
         with:
           java-version: '17'
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
+        if: env.REUSE_V9_APK != 'true'
       - name: Prepare example configuration
+        if: env.REUSE_V9_APK != 'true'
         run: |
           chmod +x gradlew
           cp app/google-services.example app/google-services.json
           cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
       - name: Build optimised APK, unit tests and static analysis
+        if: env.REUSE_V9_APK != 'true'
         run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
       - name: Record candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
