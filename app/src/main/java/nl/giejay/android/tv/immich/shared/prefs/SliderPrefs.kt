@@ -4,6 +4,7 @@ package nl.giejay.android.tv.immich.shared.prefs
 
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.album.AlbumFragmentDirections
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 import nl.giejay.mediaslider.transformations.GlideTransformations
 
 private const val DEFAULT_SLIDER_INTERVAL_SECONDS = 6
@@ -164,6 +165,14 @@ data object SLIDER_DPAD_SEEK_IN_VIDEO : BooleanPref(
     defaultValue = false,
     titleRes = R.string.dpad_seek_in_video,
     summaryRes = R.string.dpad_seek_in_video_desc,
+)
+
+data object SLIDER_SCRUB_SPEED : IntListPref(
+    defaultValue = VideoScrubSpeed.DOUBLE.percent,
+    titleRes = R.string.hold_scrub_speed,
+    summaryRes = R.string.hold_scrub_speed_desc,
+    titlesResourceId = R.array.hold_scrub_speed_titles,
+    valuesResourceId = R.array.hold_scrub_speed_values,
 )
 
 data object SLIDER_LOAD_EDITED_PHOTO : BooleanPref(

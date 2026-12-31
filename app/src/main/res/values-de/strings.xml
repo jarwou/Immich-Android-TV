@@ -162,7 +162,7 @@
     <string name="correct_vertical_video_colors">Farben von Hochformatvideos korrigieren</string>
     <string name="correct_vertical_video_colors_desc">Einschalten, wenn Videos im Hochformat falsche Farben haben, zum Beispiel einen orangefarbenen Himmel. Sonst ausgeschaltet lassen.</string>
     <string name="dpad_seek_in_video">Pfeiltasten spulen im Video</string>
-    <string name="dpad_seek_in_video_desc">Links/Rechts spult das Video um 0,5 Sekunden, statt das Medium zu wechseln. Die Vor- und Rückspultasten der Fernbedienung spulen immer. Gedrückt halten, um schnell zu spulen. Standardmäßig aus.</string>
+    <string name="dpad_seek_in_video_desc">Bei ausgeblendeten Bedienelementen spult Links/Rechts um 0,5 Sekunden. Zweimal drücken wechselt den Clip. Die Vor- und Rückspultasten spulen immer. Gedrückt halten spult mit der eingestellten Geschwindigkeit. Standardmäßig aus.</string>
     <string name="load_edited_photo">Bearbeitete Fotos laden</string>
     <string name="load_edited_photo_desc">Die bearbeitete Fassung der Fotos statt des Originals laden</string>
     <string name="zoom_scroll_panoramas">Zoom- und Schwenkeffekt</string>
@@ -660,4 +660,6 @@
     <string name="review_album_empty">Keine passenden Alben</string>
     <string name="review_album_cancel">Abbrechen</string>
     <string name="review_album_saved">Im Album: %1$s</string>
+    <string name="hold_scrub_speed">Spulgeschwindigkeit beim Halten</string>
+    <string name="hold_scrub_speed_desc">Geschwindigkeit beim Halten der linken oder rechten Spultaste, unabhängig von der Wiedergabegeschwindigkeit.</string>
 </resources>

@@ -174,7 +174,7 @@
     <string name="correct_vertical_video_colors">Opravit barvy videí na výšku</string>
     <string name="correct_vertical_video_colors_desc">Zapněte, pokud mají videa na výšku špatné barvy, například oranžovou oblohu. Pokud vypadají správně, nechte vypnuté.</string>
     <string name="dpad_seek_in_video">Posouvat video šipkami</string>
-    <string name="dpad_seek_in_video_desc">Vlevo/vpravo posune video o 0,5 sekundy místo přechodu na jinou položku. Přetáčení na ovladači vždy posouvá video. Podržením tlačítka zrychlíte posun. Ve výchozím nastavení vypnuto.</string>
+    <string name="dpad_seek_in_video_desc">Při skrytých ovládacích prvcích posune šipka vlevo/vpravo video o 0,5 sekundy. Dvojitým stisknutím přepnete klip. Přetáčení na ovladači vždy posouvá video. Podržením posouváte nastavenou rychlostí. Ve výchozím nastavení vypnuto.</string>
     <string name="load_edited_photo">Načítat upravené fotky</string>
     <string name="load_edited_photo_desc">Místo původních fotek načte jejich upravené verze</string>
     <string name="zoom_scroll_panoramas">Efekt přiblížení a posunu</string>
@@ -697,4 +697,6 @@
     <string name="review_album_empty">Žádná odpovídající alba</string>
     <string name="review_album_cancel">Zrušit</string>
     <string name="review_album_saved">V albu: %1$s</string>
+    <string name="hold_scrub_speed">Rychlost posunu při podržení</string>
+    <string name="hold_scrub_speed_desc">Rychlost při podržení levého nebo pravého tlačítka pro posun videa, nezávisle na rychlosti přehrávání.</string>
 </resources>

@@ -17,6 +17,7 @@ data object ViewSlideshowDisplayPrefScreen : PrefScreen(
                 SLIDER_LIVE_VIDEO,
                 SLIDER_CORRECT_VERTICAL_VIDEO_COLORS,
                 SLIDER_DPAD_SEEK_IN_VIDEO,
+                SLIDER_SCRUB_SPEED,
                 SLIDER_LOAD_EDITED_PHOTO,
                 SLIDER_MERGE_PORTRAIT_PHOTOS,
                 SLIDER_GLIDE_TRANSFORMATION,

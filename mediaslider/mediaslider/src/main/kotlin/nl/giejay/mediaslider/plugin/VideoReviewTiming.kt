@@ -3,7 +3,7 @@ package nl.giejay.mediaslider.plugin
 import java.util.Locale
 
 internal const val VIDEO_SEEK_STEP_MS = 500L
-internal const val VIDEO_FINE_SEEK_STEP_MS = 100L
+internal const val VIDEO_TIMELINE_TICK_MS = 10L
 private const val MILLIS_PER_SECOND = 1_000L
 private const val SECONDS_PER_MINUTE = 60L
 private const val MILLIS_PER_TENTH = 100L
@@ -17,8 +17,6 @@ internal enum class VideoReviewSpeed(val multiplier: Float) {
     NORMAL(NORMAL_SPEED),
     HALF(HALF_SPEED),
     QUARTER(QUARTER_SPEED);
-
-    val seekStepMs: Long get() = if (this == NORMAL) VIDEO_SEEK_STEP_MS else VIDEO_FINE_SEEK_STEP_MS
 
     fun next(): VideoReviewSpeed = entries[(ordinal + 1) % entries.size]
 
@@ -38,14 +36,14 @@ internal fun videoSeekMax(durationMs: Long, stepMs: Long = VIDEO_SEEK_STEP_MS): 
 internal fun videoSeekPosition(tick: Int, durationMs: Long, stepMs: Long = VIDEO_SEEK_STEP_MS): Long =
     (tick.toLong().coerceAtLeast(0L) * stepMs).coerceAtMost(durationMs.coerceAtLeast(0L))
 
-internal fun formatReviewTime(ms: Long, locale: Locale = Locale.getDefault()): String {
+internal fun formatReviewTime(ms: Long, locale: Locale = Locale.getDefault(), precise: Boolean = false): String {
     val position = ms.coerceAtLeast(0L)
     val seconds = position / MILLIS_PER_SECOND
     return String.format(
         locale,
-        "%d:%02d.%d",
+        if (precise) "%d:%02d.%03d" else "%d:%02d.%d",
         seconds / SECONDS_PER_MINUTE,
         seconds % SECONDS_PER_MINUTE,
-        position / MILLIS_PER_TENTH % TENTHS_PER_SECOND,
+        if (precise) position % MILLIS_PER_SECOND else position / MILLIS_PER_TENTH % TENTHS_PER_SECOND,
     )
 }

@@ -6,13 +6,25 @@ import com.google.common.truth.Truth.assertThat
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_AUTO_HIDE_CONTROLS
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_CORRECT_VERTICAL_VIDEO_COLORS
+import nl.giejay.android.tv.immich.shared.prefs.SLIDER_SCRUB_SPEED
 import nl.giejay.mediaslider.config.SliderTransition
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SliderConfigBuilderTest {
+
+    @Test
+    fun holdScrubSpeedDefaultsToDoubleAndFollowsTheSavedPreference() {
+        PreferenceManager.init(ApplicationProvider.getApplicationContext<Context>())
+        assertThat(buildViewerSliderConfig(items = emptyList()).playback.scrubSpeed).isEqualTo(VideoScrubSpeed.DOUBLE)
+        for (speed in VideoScrubSpeed.entries) {
+            PreferenceManager.save(SLIDER_SCRUB_SPEED, speed.percent)
+            assertThat(buildViewerSliderConfig(items = emptyList()).playback.scrubSpeed).isEqualTo(speed)
+        }
+    }
 
     @Test
     fun slideTransitionClearsResidualZoomEffect() {

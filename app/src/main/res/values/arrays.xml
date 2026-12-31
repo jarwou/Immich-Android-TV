@@ -216,4 +216,18 @@
         <item>100</item>
     </string-array>
 
+    <string-array name="hold_scrub_speed_titles" translatable="false">
+        <item>0.25×</item>
+        <item>0.5×</item>
+        <item>1×</item>
+        <item>2×</item>
+        <item>4×</item>
+    </string-array>
+    <string-array name="hold_scrub_speed_values" translatable="false">
+        <item>25</item>
+        <item>50</item>
+        <item>100</item>
+        <item>200</item>
+        <item>400</item>
+    </string-array>
 </resources>

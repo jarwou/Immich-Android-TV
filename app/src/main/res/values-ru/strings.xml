@@ -181,7 +181,7 @@
     <string name="correct_vertical_video_colors">Исправлять цвета вертикальных видео</string>
     <string name="correct_vertical_video_colors_desc">Включите, если у вертикальных видео неправильные цвета, например оранжевое небо. Если цвета правильные, оставьте выключенным.</string>
     <string name="dpad_seek_in_video">D-pad перематывает видео</string>
-    <string name="dpad_seek_in_video_desc">Кнопки влево/вправо перемещают видео на 0,5 секунды вместо смены объекта. Кнопки перемотки на пульте всегда перематывают видео. Удерживайте для быстрой перемотки. По умолчанию выключено.</string>
+    <string name="dpad_seek_in_video_desc">При скрытых элементах управления кнопки влево/вправо перемещают видео на 0,5 секунды. Двойное нажатие переключает клип. Кнопки перемотки всегда перематывают видео. Удержание перематывает с заданной скоростью. По умолчанию выключено.</string>
     <string name="load_edited_photo">Загружать отредактированные фото</string>
     <string name="load_edited_photo_desc">Загружать отредактированную версию фото вместо оригинала</string>
     <string name="zoom_scroll_panoramas">Эффект увеличения и панорамирования</string>
@@ -688,4 +688,6 @@
     <string name="review_album_empty">Нет подходящих альбомов</string>
     <string name="review_album_cancel">Отмена</string>
     <string name="review_album_saved">В альбоме: %1$s</string>
+    <string name="hold_scrub_speed">Скорость перемотки при удержании</string>
+    <string name="hold_scrub_speed_desc">Скорость при удержании левой или правой кнопки перемотки, независимо от скорости воспроизведения.</string>
 </resources>

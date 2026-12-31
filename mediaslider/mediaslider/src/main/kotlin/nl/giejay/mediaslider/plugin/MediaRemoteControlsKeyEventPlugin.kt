@@ -1,12 +1,15 @@
 package nl.giejay.mediaslider.plugin
 
 import android.view.KeyEvent
+import android.view.View
+import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.view.MediaSliderController
 
 /**
  * Remote / D-pad playback controls that stay out of [MediaSliderController]:
- * - Video FF/RW: tap (0.5s or 0.1s at slow speed) vs accelerating hold; edge tap → next/prev asset
+ * - Video FF/RW: tap (0.5s) vs fixed-rate hold; edge tap → next/prev asset
  * - Opt-in D-pad Left/Right seek in video ([nl.giejay.mediaslider.config.PlaybackConfig.dpadSeeksInVideo])
  * - Photo FF/RW → next/prev asset
  * - Photo Play/Pause → toggle slideshow
@@ -16,8 +19,11 @@ import nl.giejay.mediaslider.view.MediaSliderController
 class MediaRemoteControlsKeyEventPlugin : SliderKeyEventPlugin, SliderControllerPlugin {
 
     private var activeController: MediaSliderController? = null
+    private var holdSpeed = VideoScrubSpeed.DOUBLE
     private val scrubber = VideoKeyScrubber(
         currentPlayer = { activeController?.currentPlayer },
+        holdSpeed = { holdSpeed },
+        canDoubleTap = { it == KeyEvent.KEYCODE_DPAD_LEFT || it == KeyEvent.KEYCODE_DPAD_RIGHT },
         onEdgeTap = { forward ->
             activeController?.let { controller ->
                 controller.cancelNextAssetTimer()
@@ -28,7 +34,20 @@ class MediaRemoteControlsKeyEventPlugin : SliderKeyEventPlugin, SliderController
 
     override fun onConfigureController(context: ControllerPluginContext) {
         activeController = context.controller
+        holdSpeed = context.config.playback.scrubSpeed
         scrubber.discardIfPlayerChanged()
+    }
+
+    override fun onControllerVisibilityChanged(
+        isVisible: Boolean,
+        rootView: View,
+        controller: MediaSliderController,
+        config: MediaSliderConfiguration,
+    ) {
+        if (isVisible) {
+            scrubber.finishHold()
+            scrubber.clearDoubleTap()
+        }
     }
 
     override fun onDestroy(controller: MediaSliderController) {
@@ -38,6 +57,12 @@ class MediaRemoteControlsKeyEventPlugin : SliderKeyEventPlugin, SliderController
 
     override fun onKeyDown(event: KeyEvent, state: SliderKeyEventState): SliderKeyEventResult {
         activeController = state.controller
+        holdSpeed = state.config.playback.scrubSpeed
+        if (state.isControllerVisible ||
+            (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT && event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)
+        ) {
+            scrubber.clearDoubleTap()
+        }
         val itemType = state.currentItemType
         val controller = state.controller
         scrubber.discardIfPlayerChanged()

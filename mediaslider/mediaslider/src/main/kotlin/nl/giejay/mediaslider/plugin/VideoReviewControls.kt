@@ -5,6 +5,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.media3.exoplayer.ExoPlayer
 import com.zeuskartik.mediaslider.R
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 import timber.log.Timber
 
 /** Video-specific speed and fractional seek controls, independent of the main slideshow chrome. */
@@ -12,6 +13,7 @@ internal class VideoReviewControls(
     private val currentPlayer: () -> ExoPlayer?,
     private val onScrubStart: () -> Unit,
     private val onInteraction: () -> Unit,
+    private val holdSpeed: () -> VideoScrubSpeed = { VideoScrubSpeed.DOUBLE },
 ) {
     private var touchPlayer: ExoPlayer? = null
     private var selectedSpeed = VideoReviewSpeed.NORMAL
@@ -32,6 +34,8 @@ internal class VideoReviewControls(
             currentPlayer = currentPlayer,
             onTarget = { position -> updatePosition(views, position) },
             onInteraction = onInteraction,
+            holdSpeed = holdSpeed,
+            frameStep = true,
         )
         keyScrubber = scrubber
         views.seekBar.setOnSeekBarChangeListener(seekListener(views))
@@ -39,6 +43,7 @@ internal class VideoReviewControls(
         views.seekBar.setOnFocusChangeListener { view, focused ->
             previousFocusListener?.onFocusChange(view, focused)
             if (!focused) scrubber.finishHold()
+            update(views)
         }
         views.seekBar.setOnKeyListener { _, _, event ->
             handleSeekBarKey(views, scrubber, event, allowSeekBarPlayPause)
@@ -117,13 +122,13 @@ internal class VideoReviewControls(
         val duration = player.reviewDuration()
         if (duration <= 0L) return
         val position = positionMs.coerceIn(0L, duration)
-        val step = player.reviewSpeed().seekStepMs
+        val step = VIDEO_TIMELINE_TICK_MS
         val max = videoSeekMax(duration, step)
         if (views.seekBar.max != max) views.seekBar.max = max
         views.seekBar.keyProgressIncrement = 1
         val progress = if (position == duration) max else videoSeekTick(position, step)
         if (views.seekBar.progress != progress) views.seekBar.progress = progress
-        views.positionText.setReviewText(formatReviewTime(position))
+        views.positionText.setReviewText(formatReviewTime(position, precise = views.seekBar.hasFocus()))
         views.durationText.setReviewText(formatReviewTime(duration))
     }
 
@@ -145,10 +150,10 @@ internal class VideoReviewControls(
                 currentPlayer()?.let { player ->
                     val duration = player.reviewDuration()
                     if (duration <= 0L) return@let
-                    val target = videoSeekPosition(progress, duration, player.reviewSpeed().seekStepMs)
+                    val target = videoSeekPosition(progress, duration, VIDEO_TIMELINE_TICK_MS)
                     // A touch drag issues only one exact seek at release; accessibility taps still seek immediately.
                     if (touchPlayer == null) player.seekForReview(target)
-                    views.positionText.setReviewText(formatReviewTime(target))
+                    views.positionText.setReviewText(formatReviewTime(target, precise = seekBar.hasFocus()))
                 }
                 onInteraction()
             }
@@ -158,7 +163,7 @@ internal class VideoReviewControls(
                 touchPlayer = null
                 if (player != null && currentPlayer() === player && player.reviewDuration() > 0L) {
                     val target = videoSeekPosition(
-                        seekBar.progress, player.reviewDuration(), player.reviewSpeed().seekStepMs,
+                        seekBar.progress, player.reviewDuration(), VIDEO_TIMELINE_TICK_MS,
                     )
                     player.seekForReview(target)
                 }

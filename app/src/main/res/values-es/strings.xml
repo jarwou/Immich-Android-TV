@@ -179,7 +179,7 @@
     <string name="correct_vertical_video_colors">Corregir los colores de los vídeos verticales</string>
     <string name="correct_vertical_video_colors_desc">Actívalo si los vídeos verticales tienen colores incorrectos, como un cielo naranja. Déjalo desactivado si se ven bien.</string>
     <string name="dpad_seek_in_video">Moverse por el vídeo con la cruceta</string>
-    <string name="dpad_seek_in_video_desc">Izquierda/derecha desplaza el vídeo 0,5 segundos en lugar de cambiar de elemento. Los botones de avance y retroceso del mando siempre desplazan el vídeo. Mantén pulsado para buscar rápidamente. Desactivado por defecto.</string>
+    <string name="dpad_seek_in_video_desc">Con los controles ocultos, izquierda/derecha desplaza el vídeo 0,5 segundos. Pulsa dos veces para cambiar de clip. Los botones de avance y retroceso siempre desplazan el vídeo. Mantén pulsado para usar la velocidad configurada. Desactivado por defecto.</string>
     <string name="load_edited_photo">Cargar fotos editadas</string>
     <string name="load_edited_photo_desc">Carga la versión editada de las fotos en lugar de la original</string>
     <string name="zoom_scroll_panoramas">Efecto de zoom y desplazamiento</string>
@@ -673,4 +673,6 @@
     <string name="review_album_empty">No hay álbumes coincidentes</string>
     <string name="review_album_cancel">Cancelar</string>
     <string name="review_album_saved">En el álbum: %1$s</string>
+    <string name="hold_scrub_speed">Velocidad de búsqueda al mantener pulsado</string>
+    <string name="hold_scrub_speed_desc">Velocidad al mantener pulsado el botón de búsqueda izquierdo o derecho, independiente de la velocidad de reproducción.</string>
 </resources>

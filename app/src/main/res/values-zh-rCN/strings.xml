@@ -173,7 +173,7 @@
     <string name="correct_vertical_video_colors">校正竖屏视频的颜色</string>
     <string name="correct_vertical_video_colors_desc">如果竖屏视频颜色不正常（例如天空呈橙色），请开启此选项。颜色正常时请保持关闭。</string>
     <string name="dpad_seek_in_video">方向键在视频中快进/快退</string>
-    <string name="dpad_seek_in_video_desc">左右键在视频中前进或后退 0.5 秒，而不是切换媒体。遥控器上的快进和快退键始终用于跳转。长按可快速跳转。默认关闭。</string>
+    <string name="dpad_seek_in_video_desc">隐藏控件时，左右键在视频中前进或后退 0.5 秒。连按两次可切换视频。遥控器的快进和快退键始终用于跳转。长按按设定速度拖动。默认关闭。</string>
     <string name="load_edited_photo">加载编辑过的照片</string>
     <string name="load_edited_photo_desc">加载照片的编辑后版本，而不是原图</string>
     <string name="zoom_scroll_panoramas">缩放与平移效果</string>
@@ -672,4 +672,6 @@
     <string name="review_album_empty">没有匹配的相册</string>
     <string name="review_album_cancel">取消</string>
     <string name="review_album_saved">所在相册：%1$s</string>
+    <string name="hold_scrub_speed">长按拖动速度</string>
+    <string name="hold_scrub_speed_desc">长按视频左或右跳转按钮时的速度，与播放速度无关。</string>
 </resources>

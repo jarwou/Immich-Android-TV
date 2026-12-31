@@ -2,7 +2,7 @@ name: Immich TV 9.0.0 candidate
 
 on:
   push:
-    branches: [test/v9-slideshow-preload, test/v9-precision-scrubbing]
+    branches: [test/v9-slideshow-preload, test/v9-precision-scrubbing, test/v9-frame-scrubbing]
   workflow_dispatch:
 
 permissions:

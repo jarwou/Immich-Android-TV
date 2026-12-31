@@ -73,6 +73,35 @@ export async function seedReviewVideoAlbum(
   }
 }
 
+/** Frame-number barcode: six payload bands plus white/black guard bands. */
+export async function seedFrameStepVideo(albumName: string, fps: number, apiKey: string): Promise<SeededAlbum> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-frame-step-'))
+  try {
+    const width = 320
+    const height = 180
+    const count = fps * 12
+    const pixels = Buffer.alloc(width * height * count)
+    for (let frame = 0; frame < count; frame++) {
+      const row = Buffer.alloc(width)
+      for (let band = 0; band < 8; band++) {
+        const lit = band === 0 || (band < 7 && (frame & (1 << (band - 1))) !== 0)
+        row.fill(lit ? 255 : 0, band * width / 8, (band + 1) * width / 8)
+      }
+      for (let y = 0; y < height; y++) row.copy(pixels, (frame * height + y) * width)
+    }
+    const output = path.join(dir, `frames-${fps}.mp4`)
+    execFileSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'gray',
+      '-video_size', `${width}x${height}`, '-framerate', String(fps), '-i', 'pipe:0',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-pix_fmt', 'yuv420p',
+      '-g', String(fps * 2), '-movflags', '+faststart', output,
+    ], { input: pixels, timeout: 30_000 })
+    return await seedVideoAlbum(albumName, output, false, apiKey)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 /** Seeds an album that shows a photo, a video and another photo, in that order. */
 export async function seedVideoBetweenPhotos(
   albumName: string,

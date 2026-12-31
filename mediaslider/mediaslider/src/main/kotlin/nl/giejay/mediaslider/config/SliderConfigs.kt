@@ -26,6 +26,7 @@ data class PlaybackConfig(
     val autoHideControlsMs: Long = DEFAULT_CONTROLS_AUTO_HIDE_MS,
     val autoHideControlsWhenPaused: Boolean = false,
     val preferLiveVideo: Boolean = false,
+    val scrubSpeed: VideoScrubSpeed = VideoScrubSpeed.DOUBLE,
 )
 
 /** Image resolution and cropping options for Glide-backed slide loading. */

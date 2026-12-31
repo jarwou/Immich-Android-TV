@@ -180,7 +180,7 @@
     <string name="correct_vertical_video_colors">Corriger les couleurs des vidéos verticales</string>
     <string name="correct_vertical_video_colors_desc">À activer si les vidéos verticales ont de mauvaises couleurs, par exemple un ciel orange. À laisser désactivé si elles s’affichent correctement.</string>
     <string name="dpad_seek_in_video">D-pad : déplacement dans la vidéo</string>
-    <string name="dpad_seek_in_video_desc">Gauche/droite avance ou recule de 0,5 seconde au lieu de changer de média. Les touches avance et retour rapides de la télécommande déplacent toujours la vidéo. Maintenez la touche pour avancer ou reculer rapidement. Désactivé par défaut.</string>
+    <string name="dpad_seek_in_video_desc">Lorsque les commandes sont masquées, gauche/droite avance ou recule de 0,5 seconde. Appuyez deux fois pour changer de clip. Les touches avance et retour rapides déplacent toujours la vidéo. Maintenez la touche pour utiliser la vitesse configurée. Désactivé par défaut.</string>
     <string name="load_edited_photo">Charger les photos retouchées</string>
     <string name="load_edited_photo_desc">Charger la version retouchée des photos au lieu de l’originale</string>
     <string name="zoom_scroll_panoramas">Effet de zoom et de panoramique</string>
@@ -672,4 +672,6 @@
     <string name="review_album_empty">Aucun album correspondant</string>
     <string name="review_album_cancel">Annuler</string>
     <string name="review_album_saved">Dans l’album : %1$s</string>
+    <string name="hold_scrub_speed">Vitesse de déplacement par appui long</string>
+    <string name="hold_scrub_speed_desc">Vitesse lors du maintien de la touche gauche ou droite de déplacement vidéo, indépendante de la vitesse de lecture.</string>
 </resources>

@@ -23,6 +23,7 @@ import nl.giejay.android.tv.immich.shared.prefs.SLIDER_MAX_CUT_OFF_WIDTH
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_MERGE_PORTRAIT_PHOTOS
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ONLY_USE_THUMBNAILS
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_PAN_EFFECT
+import nl.giejay.android.tv.immich.shared.prefs.SLIDER_SCRUB_SPEED
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ZOOM_EFFECT
 import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ZOOM_SCROLL_PANORAMAS
 import nl.giejay.android.tv.immich.shared.prefs.SlideshowTransition
@@ -33,6 +34,7 @@ import nl.giejay.mediaslider.config.ImageConfig
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.config.PlaybackConfig
 import nl.giejay.mediaslider.config.SliderTransition
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 import nl.giejay.mediaslider.model.MetaDataType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.plugin.ControlsOverlayCallbacks
@@ -60,6 +62,7 @@ fun buildViewerSliderConfig(
             preferLiveVideo = PreferenceManager.get(SLIDER_LIVE_VIDEO) &&
                 !PreferenceManager.get(SLIDER_FORCE_ORIGINAL_VIDEO),
             dpadSeeksInVideo = PreferenceManager.get(SLIDER_DPAD_SEEK_IN_VIDEO),
+            scrubSpeed = VideoScrubSpeed.fromPercent(PreferenceManager.get(SLIDER_SCRUB_SPEED)),
             correctSwappedChroma = PreferenceManager.get(SLIDER_CORRECT_VERTICAL_VIDEO_COLORS),
             hideMediaCount = hideMediaCount,
         ).withAutoHideControls(seconds = PreferenceManager.get(SLIDER_AUTO_HIDE_CONTROLS)),
@@ -113,6 +116,7 @@ fun buildScreensaverSliderConfig(
             preferLiveVideo = PreferenceManager.get(SLIDER_LIVE_VIDEO) &&
                 !PreferenceManager.get(SLIDER_FORCE_ORIGINAL_VIDEO),
             dpadSeeksInVideo = PreferenceManager.get(SLIDER_DPAD_SEEK_IN_VIDEO),
+            scrubSpeed = VideoScrubSpeed.fromPercent(PreferenceManager.get(SLIDER_SCRUB_SPEED)),
             correctSwappedChroma = PreferenceManager.get(SLIDER_CORRECT_VERTICAL_VIDEO_COLORS),
         ),
         image = sharedImageConfig(),

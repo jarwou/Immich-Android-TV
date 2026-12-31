@@ -1,48 +1,36 @@
 package nl.giejay.mediaslider.plugin
 
-private const val PRECISE_TICKS = 3
-private const val MEDIUM_TICKS = 7
-private const val NORMAL_MEDIUM_STEP_MS = 1_000L
-private const val NORMAL_FAST_STEP_MS = 2_000L
-private const val SLOW_MEDIUM_STEP_MS = 500L
-private const val SLOW_FAST_STEP_MS = 1_000L
-private const val END_MARGIN_MS = 100L
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 
-/** Tracks the intended position independently of the decoder's potentially delayed preview. */
+private const val END_MARGIN_MS = 100L
+private const val PERCENT_SCALE = 100L
+
+/** Fixed-rate target motion based on elapsed time, not key repeats or decoder feedback. */
 internal class VideoScrubMotion(
     startMs: Long,
     durationMs: Long,
     private val forward: Boolean,
-    private val speed: VideoReviewSpeed,
+    private val speed: VideoScrubSpeed,
 ) {
-    // Keep a held gesture inside the clip; seeking to EOS can advance a running slideshow.
-    private val lastPosition = (durationMs - END_MARGIN_MS).coerceAtLeast(0L)
-    var targetMs: Long = startMs.coerceIn(0L, durationMs)
+    private val start = startMs.coerceIn(0L, durationMs)
+    // Do not seek to EOS, which can advance the slideshow.
+    private val lastPosition = maxOf(start, durationMs - END_MARGIN_MS)
+    var targetMs: Long = start
         private set
-    private var ticks = 0
     var hasMoved = false
         private set
 
-    /** Null means the boundary was reached, so do not enqueue another identical seek. */
-    fun advance(): Long? {
-        val step = stepForTick()
-        if (ticks < MEDIUM_TICKS) ticks++
+    /** Elapsed milliseconds since the hold began. Null means no additional seek is needed. */
+    fun advance(elapsedMs: Long): Long? {
+        val distance = elapsedMs.coerceAtLeast(0L) * speed.percent / PERCENT_SCALE
         val next = if (forward) {
-            (targetMs + step).coerceAtMost(maxOf(targetMs, lastPosition))
+            (start + distance).coerceAtMost(lastPosition)
         } else {
-            (targetMs - step).coerceAtLeast(0L)
+            (start - distance).coerceAtLeast(0L)
         }
         if (next == targetMs) return null
         targetMs = next
         hasMoved = true
         return next
-    }
-
-    private fun stepForTick(): Long = when {
-        ticks < PRECISE_TICKS -> speed.seekStepMs
-        ticks < MEDIUM_TICKS && speed == VideoReviewSpeed.NORMAL -> NORMAL_MEDIUM_STEP_MS
-        ticks < MEDIUM_TICKS -> SLOW_MEDIUM_STEP_MS
-        speed == VideoReviewSpeed.NORMAL -> NORMAL_FAST_STEP_MS
-        else -> SLOW_FAST_STEP_MS
     }
 }

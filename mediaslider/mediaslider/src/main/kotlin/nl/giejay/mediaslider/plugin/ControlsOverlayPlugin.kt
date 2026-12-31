@@ -16,6 +16,7 @@ import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.zeuskartik.mediaslider.R
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import nl.giejay.mediaslider.config.VideoScrubSpeed
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.overlay.SliderStyle
@@ -53,6 +54,7 @@ class ControlsOverlayPlugin(
         currentPlayer = { currentController?.currentPlayer },
         onScrubStart = { autoHide?.cancel() },
         onInteraction = ::rescheduleAutoHide,
+        holdSpeed = { currentConfig?.playback?.scrubSpeed ?: VideoScrubSpeed.DOUBLE },
     )
     private val videoPollRunnable = object : Runnable {
         override fun run() {
