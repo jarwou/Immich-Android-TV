@@ -14,7 +14,39 @@ jobs:
     name: Build and verify slideshow preload candidate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      test_matrix: ${{ steps.test_matrix.outputs.matrix }}
     steps:
+      - name: Select test matrix (full by default)
+        id: test_matrix
+        env:
+          PRELOAD_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[preload-only]') }}
+          FULL_MATRIX: >-
+            [
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
+              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"controls_auto_hide","segment_interval":0},
+              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
+              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
+              {"mode":"live","codec":"h264","resolution":480,"feature":"playback_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0},
+              {"mode":"paced","codec":"h264","resolution":720,"feature":"playback_cached_stress","segment_interval":1000},
+              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
+              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000}
+            ]
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          matrix = json.loads(os.environ["FULL_MATRIX"])
+          if os.environ["PRELOAD_ONLY"] == "true":
+              matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
+          assert matrix, "No test jobs selected"
+          print(f"Selected {len(matrix)} E2E jobs")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+          PY
+
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -39,7 +71,7 @@ jobs:
 
   e2e:
     needs: build
-    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     name: ${{ matrix.mode }} (${{ matrix.feature }}, ${{ matrix.codec }} ${{ matrix.resolution }}p)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -47,57 +79,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - mode: candidate
-            codec: h264
-            resolution: 1080
-            feature: slideshow_direction
-            segment_interval: 0
-          - mode: candidate
-            codec: h264
-            resolution: 1080
-            feature: controls_auto_hide
-            segment_interval: 0
-          - mode: paced
-            codec: h264
-            resolution: 1080
-            feature: playback_slideshow_preload
-            segment_interval: 1000
-          - mode: paced
-            codec: hevc
-            resolution: 1080
-            feature: playback_slideshow_preload
-            segment_interval: 1000
-          - mode: live
-            codec: h264
-            resolution: 480
-            feature: playback_stress
-            segment_interval: 0
-          - mode: live
-            codec: h264
-            resolution: 720
-            feature: playback_stress
-            segment_interval: 0
-          - mode: live
-            codec: h264
-            resolution: 1080
-            feature: playback_stress
-            segment_interval: 0
-          - mode: paced
-            codec: h264
-            resolution: 720
-            feature: playback_cached_stress
-            segment_interval: 1000
-          - mode: paced
-            codec: h264
-            resolution: 1080
-            feature: playback_cached_stress
-            segment_interval: 1000
-          - mode: paced
-            codec: hevc
-            resolution: 1080
-            feature: playback_cached_stress
-            segment_interval: 1000
+        include: ${{ fromJSON(needs.build.outputs.test_matrix) }}
     env:
       E2E_OPTIMIZED: '1'
       E2E_STRESS_MODE: ${{ matrix.mode }}

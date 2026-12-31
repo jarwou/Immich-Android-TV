@@ -117,16 +117,25 @@ async function waitForVideoProcessing(
 ): Promise<void> {
   const headers = { 'x-api-key': apiKey }
   const deadline = Date.now() + TRANSCODE_TIMEOUT_MS
+  let thumbnailStatus: number | undefined
+  let playbackStatus: number | undefined
   while (Date.now() < deadline) {
     const thumbnail = await fetch(`${baseUrl}/api/assets/${assetId}/thumbnail?size=preview`, { headers })
+    thumbnailStatus = thumbnail.status
     await thumbnail.arrayBuffer()
-    const playback = await fetch(`${baseUrl}/api/assets/${assetId}/video/playback`, { headers })
-    const served = Buffer.from(await playback.arrayBuffer())
-    const isTranscoded = playback.ok && !served.equals(original)
-    if (thumbnail.ok && playback.ok && isTranscoded === expectTranscode) return
+    // A preview is required anyway. Do not repeatedly download a large original
+    // while the server is still generating its thumbnail.
+    if (thumbnail.ok) {
+      const playback = await fetch(`${baseUrl}/api/assets/${assetId}/video/playback`, { headers })
+      playbackStatus = playback.status
+      const served = Buffer.from(await playback.arrayBuffer())
+      const isTranscoded = playback.ok && !served.equals(original)
+      if (playback.ok && isTranscoded === expectTranscode) return
+    }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   throw new Error(
-    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${TRANSCODE_TIMEOUT_MS} ms`,
+    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${TRANSCODE_TIMEOUT_MS} ms` +
+    ` (preview HTTP ${thumbnailStatus ?? 'not requested'}, playback HTTP ${playbackStatus ?? 'not requested'})`,
   )
 }

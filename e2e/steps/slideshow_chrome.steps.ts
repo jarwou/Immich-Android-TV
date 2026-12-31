@@ -29,6 +29,13 @@ When('I open the slideshow controls bar', async () => {
   await waitForVisible(byTagMatching('.*:id/slideshow_controls_bar'), 10_000)
 })
 
+When('I refresh the slideshow controls for measurement', async () => {
+  // Down reveals a hidden bar or refreshes its timer without toggling playback.
+  // A new clip may start after the previous clip's control timeout has elapsed.
+  await pressKey(Key.Down)
+  await waitForVisible(byTagMatching('.*:id/slideshow_controls_bar'), 10_000)
+})
+
 Then('the slideshow controls bar is visible', async () => {
   await waitForVisible(byTagMatching('.*:id/slideshow_controls_bar'), 10_000)
 })
