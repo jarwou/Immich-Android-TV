@@ -41,6 +41,7 @@ if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
             mapfile -t servers < <(docker ps -q --filter label=com.docker.compose.service=immich-server)
             if (( ${#servers[@]} == 1 )); then
                 server="${servers[0]}"
+                docker inspect --format 'Encoder CPU quota (NanoCPUs): {{.HostConfig.NanoCpus}}' "$server" || true
                 docker exec "$server" find /data/encoded-video -type f -name 'seg_*.m4s' \
                     -printf 'SEGMENT %T@ %s %p\n' 2>/dev/null || true
                 date -u +%FT%TZ
