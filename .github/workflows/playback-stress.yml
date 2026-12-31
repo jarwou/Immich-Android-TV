@@ -132,6 +132,24 @@ jobs:
       - name: Build optimised APK, unit tests and static analysis
         if: env.REUSE_V9_APK != 'true'
         run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+      - name: Set up Node for test preflight
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Validate all E2E test definitions before allocating emulator runners
+        working-directory: e2e
+        env:
+          E2E_OPTIMIZED: '1'
+          E2E_RUN_SLOW: '1'
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          npm ci
+          npm run typecheck
+          npm run test:dry
+
       - name: Record candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
       - uses: actions/upload-artifact@v4

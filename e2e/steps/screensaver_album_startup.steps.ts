@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { $, $$ } from '@wdio/globals'
 import { Given, Then, When } from '@cucumber/cucumber'
 import { clearAndLaunchApp } from '@giejay/android-e2e-runner/device'
 import { Key } from '@giejay/android-e2e-runner/keys'
@@ -55,7 +56,7 @@ async function selectSeededAlbums(ids: string[]): Promise<void> {
   // Keep each selection on the real picker. Its grid is lazy, so only use currently displayed cards.
   while (remaining.size > 0) {
     const before = remaining.size
-    const cards = await $(byTagMatching('album_card_.*'))
+    const cards = await $$(byTagMatching('album_card_.*'))
     const visibleTags: string[] = []
     for (const card of cards) {
       if (!(await card.isDisplayed())) continue
