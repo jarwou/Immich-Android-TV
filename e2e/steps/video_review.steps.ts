@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { Given, Then, When } from '@cucumber/cucumber'
-import { adb } from '@giejay/android-e2e-runner/adb'
+import { adb, adbExecutable } from '@giejay/android-e2e-runner/adb'
 import { Key } from '@giejay/android-e2e-runner/keys'
 import { byTagMatching, dpadSelect, eventually, holdKey, moveFocusTo, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { log } from '@giejay/android-e2e-runner/log'
@@ -268,6 +269,52 @@ Then('double-pressing the hidden remote arrows moves to the previous and next cl
       await pressKey(Key.Center)
       await eventually(`double-press navigates to clip of duration ${expected}`, async () =>
         await $(duration).getText() === expected, 10_000)
+    }
+  },
+)
+
+
+/** API 36 supports duration-based key injection, so inspect intermediate frames before key-up. */
+async function sampleHeldFrames(key: string, durationMs: number): Promise<number[]> {
+  const udid = process.env.E2E_UDID
+  const command = spawn(adbExecutable(), [
+    ...(udid ? ['-s', udid] : []), 'shell', 'input', 'keyevent', '--duration', String(durationMs), key,
+  ], { stdio: 'ignore' })
+  const completed = new Promise<number | null>((resolve) => {
+    command.once('close', resolve)
+    command.once('error', () => resolve(-1))
+  })
+  const start = Date.now()
+  const frames: number[] = []
+  // Stop sampling before key-up: the final exact seek is not an intermediate preview.
+  while (Date.now() - start < durationMs - 150) {
+    const frame = renderedFrame()
+    if (frame !== undefined && frames.at(-1) !== frame) frames.push(frame)
+    await new Promise(resolve => setTimeout(resolve, 80))
+  }
+  assert.equal(await completed, 0, 'The remote hold injection failed')
+  return frames
+}
+
+Then('holding each timeline arrow at half speed renders several moving previews before release',
+  { timeout: 90_000 }, async () => {
+    await moveFocusTo(seek)
+    const heldMs = 2_400
+    const expectedDelta = (heldMs - 400) * 0.5
+    for (const direction of [1, -1]) {
+      const before = await settledPausedPosition()
+      const frames = await sampleHeldFrames(direction > 0 ? 'KEYCODE_DPAD_RIGHT' : 'KEYCODE_DPAD_LEFT', heldMs)
+      const after = await settledPausedPosition()
+      const distance = direction * (after - before)
+      log(`hold ${direction > 0 ? 'forward' : 'reverse'}: ${frames.length} distinct rendered frames, ${distance}ms travelled`)
+      assert.ok(frames.length >= 5, `Only ${frames.length} distinct frames rendered during the hold`)
+      for (let i = 1; i < frames.length; i++) {
+        const delta = ((frames[i] - frames[i - 1]) * direction + 64) % 64
+        assert.ok(delta > 0 && delta < 32, `Unexpected preview direction ${frames[i - 1]} -> ${frames[i]}`)
+      }
+      assert.ok(Math.abs(distance - expectedDelta) <= 300,
+        `Configured 0.5x hold should move ${expectedDelta}ms; moved ${distance}ms`)
+      assert.equal(await $(play).getAttribute('content-desc'), 'Play')
     }
   },
 )

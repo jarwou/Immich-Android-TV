@@ -94,6 +94,7 @@ Feature: Slow motion and fine video scrubbing
     And I cycle the playback speed to "0.25×"
     Then each forward and backward timeline tap renders the neighbouring numbered frame
     And holding the seek bar arrows moves the video and leaves it paused
+    And holding each timeline arrow at half speed renders several moving previews before release
 
     Examples:
       | fps |

@@ -26,11 +26,14 @@ internal class VideoKeyScrubber(
     private val frameStep: Boolean = false,
     private val canDoubleTap: (Int) -> Boolean = { false },
 ) {
-    private class Gesture(val player: ExoPlayer, val keyCode: Int, val forward: Boolean) {
+    private class Gesture(val player: ExoPlayer, val keyCode: Int, val forward: Boolean) : Player.Listener {
         var motion: VideoScrubMotion? = null
         var resumePlayback = false
         var enabledScrubbingMode = false
         val holdStartMs = SystemClock.uptimeMillis() + HOLD_START_MS
+        val preview = VideoScrubPreviewQueue()
+
+        override fun onRenderedFirstFrame() = preview.onFrameRendered()
     }
 
     private val handler by lazy { Handler(Looper.getMainLooper()) }
@@ -108,8 +111,9 @@ internal class VideoKeyScrubber(
         gesture = null
         handler.removeCallbacks(tick)
         // Restore even if a page changed: the player may be retained for the previous clip.
-        if (active?.enabledScrubbingMode == true && !active.player.isReleased) {
-            active.player.setScrubbingModeEnabled(false)
+        if (active?.motion != null && !active.player.isReleased) {
+            active.player.removeListener(active)
+            if (active.enabledScrubbingMode) active.player.setScrubbingModeEnabled(false)
         }
     }
 
@@ -122,15 +126,20 @@ internal class VideoKeyScrubber(
             clearDoubleTap()
             active.resumePlayback = player.playWhenReady && !frameStep
             player.pause()
+            player.addListener(active)
             // Media3 can avoid unnecessary decoder flushes during a short burst of exact seeks.
             active.enabledScrubbingMode = !player.isScrubbingModeEnabled
             if (active.enabledScrubbingMode) player.setScrubbingModeEnabled(true)
         }
-        motion.advance(SystemClock.uptimeMillis() - active.holdStartMs)?.let { target ->
-            // Do not keep cancelling HLS loads while the decoder is already buffering a preview.
-            if (player.playbackState != Player.STATE_BUFFERING) player.seekForReview(target)
+        val now = SystemClock.uptimeMillis()
+        motion.advance(now - active.holdStartMs)?.let { target ->
+            val cadence = VideoFrameStep(player.videoFormat?.frameRate ?: Float.NaN)
+            active.preview.offer(cadence.previewTarget(target, player.reviewDuration()))
             onTarget(target)
         }
+        // Retry the newest target even when motion has reached the clip boundary. Never let
+        // a newer request interrupt a preview still decoding unless the acknowledgement timed out.
+        active.preview.next(now, player.playbackState == Player.STATE_READY)?.let(player::seekForReview)
         onInteraction()
     }
 

@@ -24,7 +24,17 @@ internal class VideoFrameStep(reportedFrameRate: Float) {
         val currentFrame = ceil(positionMs.coerceIn(0L, durationMs) / frameDurationMs).toLong()
         val lastFrame = (ceil(durationMs / frameDurationMs).toLong() - 1).coerceAtLeast(0L)
         val desiredFrame = (currentFrame + if (forward) 1 else -1).coerceIn(0L, lastFrame)
-        return ((desiredFrame - FRAME_MIDPOINT) * frameDurationMs).roundToLong()
-            .coerceIn(0L, durationMs - 1)
+        return seekTime(desiredFrame, durationMs)
     }
+
+    /** Different positions within one frame must not restart its decoder work. */
+    fun previewTarget(positionMs: Long, durationMs: Long): Long {
+        if (durationMs <= 0L) return 0L
+        val lastFrame = (ceil(durationMs / frameDurationMs).toLong() - 1).coerceAtLeast(0L)
+        val frame = ceil(positionMs.coerceIn(0L, durationMs) / frameDurationMs).toLong()
+        return seekTime(frame.coerceIn(0L, lastFrame), durationMs)
+    }
+
+    private fun seekTime(frame: Long, durationMs: Long): Long =
+        ((frame - FRAME_MIDPOINT) * frameDurationMs).roundToLong().coerceIn(0L, durationMs - 1)
 }
