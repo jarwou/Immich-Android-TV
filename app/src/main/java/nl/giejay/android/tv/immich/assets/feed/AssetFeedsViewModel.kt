@@ -12,8 +12,8 @@ import javax.inject.Inject
 import kotlin.coroutines.ContinuationInterceptor
 
 /**
- * Registry for the four asset feeds. Each source gets its controller on first use so opening Home
- * does not fire four search queries at once, and each keeps its own page counter and scroll state
+ * Registry for the asset feeds. Each source gets its controller on first use so opening Home
+ * does not fire every feed query at once, and each keeps its own page counter and scroll state
  * until the Home screen goes away.
  */
 @HiltViewModel

@@ -17,6 +17,7 @@ class HomeLayoutMigrationTest {
             HomeSection.PEOPLE -> "People"
             HomeSection.RECENT -> "Recent"
             HomeSection.PHOTOS -> "Photos"
+            HomeSection.VIDEOS -> "Videos"
             HomeSection.RANDOM -> "Random"
             HomeSection.SEASONAL -> "Seasonal"
             HomeSection.FOLDERS -> "Folders"
@@ -64,6 +65,22 @@ class HomeLayoutMigrationTest {
         assertThat(normalized.map { it.section }.distinct()).hasSize(HomeSection.entries.size)
         assertThat(normalized.first()).isEqualTo(HomeSectionSetting(HomeSection.ALBUMS, visible = true))
         assertThat(normalized.last()).isEqualTo(HomeSectionSetting(HomeSection.SETTINGS, visible = true))
+    }
+
+    @Test
+    fun upgradeInsertsVideosAfterPhotosAndPreservesCustomLayout() {
+        val oldLayout = HomeLayoutDefaults.defaultLayout()
+            .filterNot { it.section == HomeSection.VIDEOS || it.section == HomeSection.PHOTOS }
+            .map { if (it.section == HomeSection.RANDOM) it.copy(visible = false) else it }
+            .toMutableList()
+            .apply { add(1, HomeSectionSetting(HomeSection.PHOTOS, visible = false)) }
+
+        val normalized = HomeLayoutMigration.normalize(oldLayout)
+
+        assertThat(normalized[2]).isEqualTo(HomeSectionSetting(HomeSection.VIDEOS))
+        assertThat(normalized.filterNot { it.section == HomeSection.VIDEOS }).isEqualTo(oldLayout)
+        val hidden = normalized.map { if (it.section == HomeSection.VIDEOS) it.copy(visible = false) else it }
+        assertThat(HomeLayoutMigration.normalize(hidden)).isEqualTo(hidden)
     }
 
     @Test

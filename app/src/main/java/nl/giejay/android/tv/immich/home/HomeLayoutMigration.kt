@@ -19,6 +19,12 @@ object HomeLayoutMigration {
                 cleaned += if (item.section.canHide) item else item.copy(visible = true)
             }
         }
+        // Upgrades should put the new Videos destination next to Photos without disturbing edits.
+        val photosIndex = cleaned.indexOfFirst { it.section == HomeSection.PHOTOS }
+        if (HomeSection.VIDEOS !in seen && photosIndex >= 0) {
+            cleaned.add(photosIndex + 1, HomeSectionSetting(HomeSection.VIDEOS))
+            seen.add(HomeSection.VIDEOS)
+        }
         val missing = HomeSection.entries
             .filterNot { seen.contains(it) }
             .map { HomeSectionSetting(section = it, visible = true) }

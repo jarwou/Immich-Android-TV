@@ -14,6 +14,7 @@ fun navIconForSection(id: String): Int = when (id) {
     HomeSection.PEOPLE.name -> R.drawable.ic_bento_people
     HomeSection.RECENT.name -> R.drawable.ic_bento_recent
     HomeSection.PHOTOS.name -> R.drawable.ic_bento_photos
+    HomeSection.VIDEOS.name -> R.drawable.ic_bento_videos
     HomeSection.RANDOM.name -> R.drawable.ic_bento_random
     HomeSection.SEASONAL.name -> R.drawable.ic_bento_seasonal
     HomeSection.FOLDERS.name -> R.drawable.ic_bento_folders

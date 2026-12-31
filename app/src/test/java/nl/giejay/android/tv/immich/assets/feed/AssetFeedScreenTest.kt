@@ -155,6 +155,27 @@ class AssetFeedScreenTest {
     }
 
     @Test
+    fun videosFeedShowsNativeSlideshowControlsButNoContentTypeChip() {
+        val slideshows = mutableListOf<Boolean>()
+        val opened = mutableListOf<String>()
+        showFeed(
+            state = { photosState().copy(source = AssetFeedSource.VIDEOS) },
+            keyboard = false,
+            onPlaySlideshow = { slideshows.add(it) },
+            onOpenAsset = { opened.add(it) },
+        )
+        composeRule.onNodeWithTag("asset_feed_VIDEOS").assertIsDisplayed()
+        composeRule.onNodeWithText("Videos").assertIsDisplayed()
+        composeRule.onNodeWithTag("asset_feed_filter_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("asset_feed_sort_chip").assertIsDisplayed()
+        composeRule.onNodeWithTag("asset_feed_play").performClick()
+        composeRule.onNodeWithTag("asset_feed_shuffle").performClick()
+        composeRule.onNodeWithTag("asset_tile_a3").performClick()
+        assertThat(slideshows).containsExactly(false, true).inOrder()
+        assertThat(opened).containsExactly("a3")
+    }
+
+    @Test
     fun recentFeedOffersReshuffleInsteadOfSortAndShowsItsEmptyMessage() {
         val actions = mutableListOf<AssetFeedAction>()
 

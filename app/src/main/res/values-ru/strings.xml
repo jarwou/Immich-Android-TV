@@ -62,6 +62,7 @@
     <string name="settings">Настройки</string>
     <string name="edit">Редактировать</string>
     <string name="photos">Фото</string>
+    <string name="videos">Видео</string>
     <string name="random">Случайные</string>
     <string name="people">Люди</string>
     <string name="recent">Недавние</string>
@@ -652,6 +653,8 @@
     <string name="album_item_count_at_least">Элементов: %1$d+</string>
     <string name="asset_feed_empty">Нет фото и видео для показа</string>
     <string name="asset_feed_error_title">Не удалось загрузить фото</string>
+    <string name="video_feed_empty">Нет видео для показа</string>
+    <string name="video_feed_error_title">Не удалось загрузить видео</string>
     <string name="asset_feed_reshuffle">Перемешать снова</string>
     <string name="asset_feed_recent_subtitle">Последние месяцы: %1$d</string>
     <string name="asset_feed_seasonal_subtitle">±%1$d дн. от сегодняшней даты · лет назад: %2$d</string>

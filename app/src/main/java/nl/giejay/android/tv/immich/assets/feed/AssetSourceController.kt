@@ -95,8 +95,7 @@ internal class AssetSourceController(
     fun onAction(action: AssetFeedAction) {
         when (action) {
             AssetFeedAction.CycleSort -> nextSort()?.let { preferences.save(ALL_ASSETS_SORTING, it) }
-            AssetFeedAction.CycleContentType ->
-                preferences.save(FILTER_CONTENT_TYPE, preferences.get(FILTER_CONTENT_TYPE).next(ContentType.entries))
+            AssetFeedAction.CycleContentType -> cycleContentType()
             AssetFeedAction.ToggleFavoritesOnly ->
                 preferences.save(ALL_ASSETS_SHOW_FAVORITES_ONLY, !preferences.get(ALL_ASSETS_SHOW_FAVORITES_ONLY))
             AssetFeedAction.Reshuffle, AssetFeedAction.Refresh -> activePrefs?.let(::loadFromStart)
@@ -112,6 +111,12 @@ internal class AssetSourceController(
      */
     suspend fun loadMoreAssetsForSlider(): Pair<List<Asset>, Boolean> =
         pageLoadMutex.withLock { loadNextPageLocked() }
+
+    private fun cycleContentType() {
+        if (source.fixedContentType == null) {
+            preferences.save(FILTER_CONTENT_TYPE, preferences.get(FILTER_CONTENT_TYPE).next(ContentType.entries))
+        }
+    }
 
     private fun nextSort(): PhotosOrder? {
         if (!source.supportsSort) return null

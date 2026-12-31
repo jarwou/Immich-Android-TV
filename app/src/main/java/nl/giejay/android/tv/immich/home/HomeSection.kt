@@ -19,6 +19,7 @@ enum class HomeSection(
     PEOPLE(R.string.people),
     RECENT(R.string.recent),
     PHOTOS(R.string.photos),
+    VIDEOS(R.string.videos),
     RANDOM(R.string.random),
     SEASONAL(R.string.seasonal),
     FOLDERS(R.string.folders),

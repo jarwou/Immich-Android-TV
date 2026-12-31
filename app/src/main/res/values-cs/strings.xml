@@ -61,6 +61,7 @@
     <string name="settings">Nastavení</string>
     <string name="edit">Upravit</string>
     <string name="photos">Fotky</string>
+    <string name="videos">Videa</string>
     <string name="random">Náhodně</string>
     <string name="people">Lidé</string>
     <string name="recent">Nedávné</string>
@@ -441,6 +442,8 @@
     <string name="album_item_count_at_least">Položky: %1$d+</string>
     <string name="asset_feed_empty">Žádné fotky ani videa k zobrazení</string>
     <string name="asset_feed_error_title">Fotky se nepodařilo načíst</string>
+    <string name="video_feed_empty">Žádná videa k zobrazení</string>
+    <string name="video_feed_error_title">Videa se nepodařilo načíst</string>
     <string name="asset_feed_reshuffle">Znovu zamíchat</string>
     <string name="asset_feed_recent_subtitle">Měsíce zpět: %1$d</string>
     <string name="asset_feed_seasonal_subtitle">Dny kolem dneška: ±%1$d · roky zpět: %2$d</string>

@@ -61,6 +61,7 @@
     <string name="settings">Ajustes</string>
     <string name="edit">Editar</string>
     <string name="photos">Fotos</string>
+    <string name="videos">Vídeos</string>
     <string name="random">Aleatorio</string>
     <string name="people">Personas</string>
     <string name="recent">Recientes</string>
@@ -423,6 +424,8 @@
     <string name="album_item_count_at_least">%1$d+ elementos</string>
     <string name="asset_feed_empty">No hay fotos ni vídeos que mostrar</string>
     <string name="asset_feed_error_title">No se han podido cargar las fotos</string>
+    <string name="video_feed_empty">No hay vídeos que mostrar</string>
+    <string name="video_feed_error_title">No se han podido cargar los vídeos</string>
     <string name="asset_feed_reshuffle">Volver a mezclar</string>
     <string name="asset_feed_recent_subtitle">Últimos %1$d meses</string>
     <string name="asset_feed_seasonal_subtitle">±%1$d días alrededor de hoy · %2$d años atrás</string>

@@ -54,12 +54,12 @@ class ImmichAssetFeedRepository @Inject constructor(
 
     private suspend fun loadRawPage(client: ApiClient, query: AssetFeedQuery): Either<String, AssetResponse> =
         when (query.source) {
-            AssetFeedSource.PHOTOS -> client.listAssets(
+            AssetFeedSource.PHOTOS, AssetFeedSource.VIDEOS -> client.listAssets(
                 page = query.page,
                 pageCount = query.pageCount,
                 random = false,
                 order = if (query.order == PhotosOrder.NEWEST_OLDEST) "desc" else "asc",
-                contentType = query.contentType,
+                contentType = query.source.fixedContentType ?: query.contentType,
                 isFavorite = query.favoritesOnly,
             )
             AssetFeedSource.RANDOM -> client.listAssets(

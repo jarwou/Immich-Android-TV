@@ -51,6 +51,8 @@ private const val RAIL_WIDTH_DP = 62
 private const val BRAND_LOGO_DP = 32
 private const val NAV_BUTTON_WIDTH_DP = 40
 private const val NAV_BUTTON_HEIGHT_DP = 36
+private const val COMPACT_RAIL_MIN_ITEMS = 11
+private const val COMPACT_RAIL_SPACING_DIVISOR = 4f
 
 /**
  * App shell: a nav rail (left/right) or top bar around [content].
@@ -146,6 +148,7 @@ private fun NavRail(
 ) {
     val spacing = ImmichTheme.spacing
     val primary = destinations.filterNot { it.id == HomeSection.SETTINGS.name }
+    val compact = primary.size >= COMPACT_RAIL_MIN_ITEMS
     val settings = destinations.firstOrNull { it.id == HomeSection.SETTINGS.name }
     val listState = rememberLazyListState()
     val selectedPrimaryIndex = primary.indexOfFirst { it.id == selectedId }
@@ -167,7 +170,7 @@ private fun NavRail(
         modifier = Modifier
             .width(RAIL_WIDTH_DP.dp)
             .fillMaxHeight()
-            .padding(vertical = spacing.screenVertical)
+            .padding(vertical = if (compact) spacing.xs else spacing.screenVertical)
             .onFocusChanged {
                 hasFocus = it.hasFocus
                 onNavFocusChanged(it.hasFocus)
@@ -176,7 +179,7 @@ private fun NavRail(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BrandBadge()
-        Spacer(modifier = Modifier.height(spacing.md))
+        Spacer(modifier = Modifier.height(if (compact) spacing.xxs else spacing.md))
         NavRailList(
             listState = listState,
             primary = primary,
@@ -209,11 +212,17 @@ private fun NavRailList(
     modifier: Modifier = Modifier,
 ) {
     val spacing = ImmichTheme.spacing
+    // Keep the button hit areas intact when the full menu is visible on a 540dp TV viewport.
+    val itemSpacing = if (primary.size >= COMPACT_RAIL_MIN_ITEMS) {
+        spacing.xxs / COMPACT_RAIL_SPACING_DIVISOR
+    } else {
+        spacing.xxs
+    }
     LazyColumn(
         state = listState,
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-        contentPadding = PaddingValues(vertical = spacing.xxs),
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+        contentPadding = PaddingValues(vertical = itemSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(primary, key = { it.id }) { destination ->

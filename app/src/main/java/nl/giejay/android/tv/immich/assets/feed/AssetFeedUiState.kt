@@ -16,7 +16,7 @@ data class AssetFeedUiState(
     val isLoadingMore: Boolean = false,
     val errorMessage: String? = null,
     val sortOrder: PhotosOrder = PhotosOrder.NEWEST_OLDEST,
-    val contentType: ContentType = ContentType.ALL,
+    val contentType: ContentType = source.fixedContentType ?: ContentType.ALL,
     val favoritesOnly: Boolean = false,
     /** Recent feed window, shown in its subtitle. */
     val monthsBack: Int = 0,
@@ -26,7 +26,7 @@ data class AssetFeedUiState(
 )
 
 sealed interface AssetFeedAction {
-    /** Cycles newest/oldest; only [AssetFeedSource.PHOTOS] offers it. */
+    /** Cycles newest/oldest in chronological feeds. */
     data object CycleSort : AssetFeedAction
     data object CycleContentType : AssetFeedAction
     data object ToggleFavoritesOnly : AssetFeedAction

@@ -46,6 +46,7 @@
     <string name="settings">Einstellungen</string>
     <string name="edit">Bearbeiten</string>
     <string name="photos">Fotos</string>
+    <string name="videos">Videos</string>
     <string name="random">Zufällig</string>
     <string name="people">Personen</string>
     <string name="recent">Neueste</string>
@@ -416,6 +417,8 @@
     <string name="album_item_count_at_least">%1$d+ Elemente</string>
     <string name="asset_feed_empty">Keine Fotos oder Videos vorhanden</string>
     <string name="asset_feed_error_title">Fotos konnten nicht geladen werden</string>
+    <string name="video_feed_empty">Keine Videos vorhanden</string>
+    <string name="video_feed_error_title">Videos konnten nicht geladen werden</string>
     <string name="asset_feed_reshuffle">Neu mischen</string>
     <string name="asset_feed_recent_subtitle">Letzte %1$d Monate</string>
     <string name="asset_feed_seasonal_subtitle">±%1$d Tage um heute · %2$d Jahre zurück</string>

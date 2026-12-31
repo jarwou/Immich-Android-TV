@@ -242,7 +242,7 @@ class AppScaffoldFocusTest {
     }
 
     @Test
-    fun allTenPrimaryDestinationsAndSettingsFitWithoutClippingOn4kViewport() {
+    fun allPrimaryDestinationsIncludingVideosAndSettingsFitWithoutClippingOn4kViewport() {
         val fullDestinations = listOf(NavDestination(HOME_OVERVIEW_ID, R.string.home_overview)) +
             HomeSection.entries
                 .filter { it.isNavDestination }
@@ -264,6 +264,8 @@ class AppScaffoldFocusTest {
 
         val rootBounds = composeRule.onRoot().getBoundsInRoot()
         val homeNode = composeRule.onNodeWithTag("nav_item_$HOME_OVERVIEW_ID").assertIsDisplayed()
+        val photosNode = composeRule.onNodeWithTag("nav_item_${HomeSection.PHOTOS.name}").assertIsDisplayed()
+        val videosNode = composeRule.onNodeWithTag("nav_item_${HomeSection.VIDEOS.name}").assertIsDisplayed()
         val partnersNode = composeRule.onNodeWithTag("nav_item_${HomeSection.PARTNERS.name}").assertIsDisplayed()
         val settingsNode = composeRule.onNodeWithTag("nav_item_${HomeSection.SETTINGS.name}").assertIsDisplayed()
 
@@ -271,6 +273,7 @@ class AppScaffoldFocusTest {
         val partnersBounds = partnersNode.getBoundsInRoot()
         val settingsBounds = settingsNode.getBoundsInRoot()
 
+        assertThat(photosNode.getBoundsInRoot().bottom.value).isAtMost(videosNode.getBoundsInRoot().top.value)
         assertThat(homeBounds.top.value).isAtLeast(0f)
         assertThat(settingsBounds.bottom.value).isAtMost(rootBounds.bottom.value)
         assertThat(partnersBounds.bottom.value).isAtMost(settingsBounds.top.value)

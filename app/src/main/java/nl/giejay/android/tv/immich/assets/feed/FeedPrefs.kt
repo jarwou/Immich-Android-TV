@@ -50,7 +50,7 @@ internal fun AppPreferences.observeFeedPrefs(source: AssetFeedSource): Flow<Feed
 ) { sortOrder, contentType, favoritesOnly, limits ->
     FeedPrefs(
         sortOrder = if (source.supportsSort) sortOrder else PhotosOrder.NEWEST_OLDEST,
-        contentType = contentType,
+        contentType = source.fixedContentType ?: contentType,
         favoritesOnly = favoritesOnly,
         monthsBack = if (source == AssetFeedSource.RECENT) limits.monthsBack else UNUSED_WINDOW,
         yearsBack = if (source == AssetFeedSource.SEASONAL) limits.yearsBack else UNUSED_WINDOW,

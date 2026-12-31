@@ -102,6 +102,23 @@ class ImmichAssetFeedRepositoryTest {
     }
 
     @Test
+    fun videosFeedRequestsOnlyVideosFromEveryPageEvenWithAnImageFilter() = runTest {
+        for (page in 1..2) {
+            enqueueFixture("search_metadata.json")
+            val result = repository.loadFeed(
+                query(AssetFeedSource.VIDEOS, page = page, contentType = ContentType.IMAGE),
+            ).getOrNull()!!
+            val request = server.takeRequest()
+            assertThat(request.path).isEqualTo("/api/search/metadata")
+            val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+            assertThat(body["type"]?.jsonPrimitive?.content).isEqualTo("VIDEO")
+            assertThat(body["page"]?.jsonPrimitive?.intOrNull).isEqualTo(page)
+            assertThat(body["order"]?.jsonPrimitive?.content).isEqualTo("desc")
+            assertThat(result.hasMore).isTrue()
+        }
+    }
+
+    @Test
     fun excludedAlbumAssetsAreFilteredAndTheAlbumLookupIsCachedAcrossFeeds() = runTest {
         preferences.save(EXCLUDE_ASSETS_IN_ALBUM, setOf("album-1"))
         // Album detail + its search for the exclusion set, then the feed's own page.

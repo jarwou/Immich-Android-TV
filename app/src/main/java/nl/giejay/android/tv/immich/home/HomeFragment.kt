@@ -53,6 +53,7 @@ import javax.inject.Inject
 
 private val ASSET_FEED_SECTION_IDS = mapOf(
     HomeSection.PHOTOS.name to AssetFeedSource.PHOTOS,
+    HomeSection.VIDEOS.name to AssetFeedSource.VIDEOS,
     HomeSection.RANDOM.name to AssetFeedSource.RANDOM,
     HomeSection.RECENT.name to AssetFeedSource.RECENT,
     HomeSection.SEASONAL.name to AssetFeedSource.SEASONAL,

@@ -27,7 +27,7 @@ import nl.giejay.android.tv.immich.ui.components.focusEntryTarget
 import nl.giejay.android.tv.immich.ui.theme.ImmichTheme
 
 /**
- * The shared grid for the photo feeds. Chips write to preferences, so the reload they trigger
+ * The shared grid for the asset feeds. Chips write to preferences, so the reload they trigger
  * arrives through [state] and the grid stays mounted while the new page loads.
  */
 @Composable
@@ -56,7 +56,7 @@ fun AssetFeedScreen(
         when {
             state.isLoading && state.dayGroups.isEmpty() -> TvLoadingState()
             state.errorMessage != null && state.dayGroups.isEmpty() -> TvErrorState(
-                message = state.errorMessage.ifBlank { stringResource(R.string.asset_feed_error_title) },
+                message = state.errorMessage.ifBlank { stringResource(state.source.errorTitleRes) },
                 onRetry = { onAction(AssetFeedAction.Refresh) },
             )
             else -> AssetGridContent(
@@ -119,7 +119,7 @@ private fun AssetFeedHeader(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(R.string.asset_feed_empty),
+                    text = stringResource(state.source.emptyMessageRes),
                     style = ImmichTheme.typography.subtitle,
                     color = ImmichTheme.colors.muted,
                 )
@@ -131,7 +131,7 @@ private fun AssetFeedHeader(
 @Composable
 private fun FeedSubtitle(state: AssetFeedUiState) {
     val subtitle = when (state.source) {
-        AssetFeedSource.PHOTOS, AssetFeedSource.RANDOM -> null
+        AssetFeedSource.PHOTOS, AssetFeedSource.VIDEOS, AssetFeedSource.RANDOM -> null
         AssetFeedSource.RECENT -> stringResource(R.string.asset_feed_recent_subtitle, state.monthsBack)
         AssetFeedSource.SEASONAL ->
             stringResource(R.string.asset_feed_seasonal_subtitle, state.periodDays, state.yearsBack)
@@ -186,12 +186,14 @@ private fun FeedActionBar(
                 modifier = Modifier.testTag("asset_feed_reshuffle"),
             )
         }
-        TvPillButton(
-            label = stringResource(state.contentType.titleRes),
-            onClick = { onAction(AssetFeedAction.CycleContentType) },
-            leadingIcon = R.drawable.ic_bento_photos,
-            modifier = Modifier.testTag("asset_feed_filter_chip"),
-        )
+        if (state.source.fixedContentType == null) {
+            TvPillButton(
+                label = stringResource(state.contentType.titleRes),
+                onClick = { onAction(AssetFeedAction.CycleContentType) },
+                leadingIcon = R.drawable.ic_bento_photos,
+                modifier = Modifier.testTag("asset_feed_filter_chip"),
+            )
+        }
         TvPillButton(
             label = stringResource(R.string.album_favorites_chip),
             onClick = { onAction(AssetFeedAction.ToggleFavoritesOnly) },

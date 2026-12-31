@@ -91,6 +91,38 @@ class AssetFeedActionsTest {
     }
 
     @Test
+    fun videosFeedKeepsItsVideoFilterAndSupportsChronologicalPaging() = runTest {
+        val prefs = preferences().apply { save(FILTER_CONTENT_TYPE, ContentType.IMAGE) }
+        val repo = FakeAssetFeedRepository().apply {
+            enqueue(AssetFeedPage(listOf(asset("first").copy(type = "VIDEO")), true))
+            enqueue(AssetFeedPage(listOf(asset("next").copy(type = "VIDEO")), false))
+            enqueue(AssetFeedPage(emptyList(), false))
+        }
+        val viewModel = AssetFeedsViewModel(repo, prefs)
+        val state = collectFeed(viewModel, AssetFeedSource.VIDEOS)
+
+        assertThat(state.value.contentType).isEqualTo(ContentType.VIDEO)
+        assertThat(AssetFeedSource.VIDEOS.groupsByDay).isTrue()
+        assertThat(AssetFeedSource.VIDEOS.isRandomBacked).isFalse()
+        viewModel.onAction(AssetFeedSource.VIDEOS, AssetFeedAction.CycleContentType)
+        assertThat(prefs.get(FILTER_CONTENT_TYPE)).isEqualTo(ContentType.IMAGE)
+        prefs.save(FILTER_CONTENT_TYPE, ContentType.ALL)
+        advanceUntilIdle()
+        assertThat(repo.queries).hasSize(1)
+
+        val (next, more) = viewModel.loadMoreAssetsForSlider(AssetFeedSource.VIDEOS)
+        assertThat(next.map { it.id }).containsExactly("next")
+        assertThat(more).isFalse()
+        viewModel.onAction(AssetFeedSource.VIDEOS, AssetFeedAction.CycleSort)
+        advanceUntilIdle()
+        assertThat(repo.queries.map { it.page }).containsExactly(1, 2, 1).inOrder()
+        assertThat(repo.queries.map { it.contentType }).containsExactly(
+            ContentType.VIDEO, ContentType.VIDEO, ContentType.VIDEO,
+        )
+        assertThat(repo.queries.last().order).isEqualTo(PhotosOrder.OLDEST_NEWEST)
+    }
+
+    @Test
     fun reshuffleReplacesTheRandomFeedFromPageOne() = runTest {
         val repo = FakeAssetFeedRepository().apply {
             enqueue(AssetFeedPage(listOf(asset("first")), false))
