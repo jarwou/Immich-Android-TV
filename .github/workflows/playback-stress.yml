@@ -28,6 +28,7 @@ jobs:
           ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
           V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
+          V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
           FULL_MATRIX: >-
             [
               {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
@@ -63,9 +64,21 @@ jobs:
           compare = os.environ["ENCODER_COMPARE"] == "true"
           smoke = os.environ["V9_SMOKE"] == "true"
           repair = os.environ["V9_REPAIR"] == "true"
-          assert sum((preload, compare, smoke, repair)) <= 1, "Choose one diagnostic scope"
+          final_check = os.environ["V9_FINAL_CHECK"] == "true"
+          assert sum((preload, compare, smoke, repair, final_check)) <= 1, "Choose one diagnostic scope"
           assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke), "APK reuse is for full regression"
-          if repair:
+          if final_check:
+              pending = {"regression-slideshow", "regression-account"}
+              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
+              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
+                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
+              matrix = [job for job in matrix if job["feature"] in pending]
+              matrix.extend([
+                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"),
+                  dict(paced, resolution=480, label="paced-480"),
+                  dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
+              ])
+          elif repair:
               failed_features = {"regression-navigation", "regression-browse", "regression-account",
                                  "regression-slideshow", "performance", "large_album_library"}
               matrix = [job for job in matrix if job["feature"] in failed_features
@@ -102,7 +115,7 @@ jobs:
         if: env.REUSE_V9_APK == 'true'
         run: |
           git fetch --no-tags --depth=1 origin "$VERIFIED_V9_COMMIT"
-          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/run-live-video-ci.sh' ':(exclude)e2e/steps/video_review.steps.ts' ':(exclude)e2e/steps/shared_access.steps.ts' ':(exclude)e2e/steps/large_album_library.steps.ts' ':(exclude)e2e/steps/screensaver_album_startup.steps.ts'
+          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/run-live-video-ci.sh' ':(exclude)e2e/steps/video_review.steps.ts' ':(exclude)e2e/steps/shared_access.steps.ts' ':(exclude)e2e/steps/large_album_library.steps.ts' ':(exclude)e2e/steps/screensaver_album_startup.steps.ts' ':(exclude)e2e/support/playback_stress_fixture.ts'
           echo "Reusing version 9 APK already built and unit/static verified in run 52892156165"
       - name: Download exact previously verified v9 APK
         if: env.REUSE_V9_APK == 'true'
@@ -176,6 +189,7 @@ jobs:
       E2E_STRESS_MODE: ${{ matrix.mode }}
       E2E_STRESS_CODEC: ${{ matrix.codec }}
       E2E_STRESS_RESOLUTION: ${{ matrix.resolution }}
+      E2E_STRESS_HEVC_60: ${{ matrix.hevc_60 || '0' }}
       E2E_HLS_SEGMENT_INTERVAL_MS: ${{ matrix.segment_interval }}
       E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
       IMMICH_VERSION: v4.0.1

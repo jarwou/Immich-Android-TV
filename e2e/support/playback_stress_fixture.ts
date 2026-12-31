@@ -13,9 +13,10 @@ export async function seedPlaybackStressAlbum(
   albumName: string, apiKey: string, preparedCodec?: 'h264' | 'hevc',
 ): Promise<SeededAlbum> {
   const directory = mkdtempSync(path.join(tmpdir(), 'immich-playback-stress-'))
+  const hevc60 = process.env.E2E_STRESS_HEVC_60 === '1'
   const clips = [
     { name: 'avc-4k60', duration: 30, rate: '60000/1001', encoder: 'libx264' },
-    { name: 'hevc-4k30', duration: 36, rate: '30000/1001', encoder: 'libx265' },
+    { name: hevc60 ? 'hevc-4k60' : 'hevc-4k30', duration: 36, rate: hevc60 ? '60000/1001' : '30000/1001', encoder: 'libx265' },
   ]
   const assetIds: string[] = []
   try {
@@ -27,7 +28,7 @@ export async function seedPlaybackStressAlbum(
         : []
       const scale = preparedCodec ? '1920:1080' : '3840:2160'
       const bitrate = preparedCodec
-        ? ['-b:v', '3104k', '-maxrate', '4500k', '-bufsize', '9000k', '-bf', '7', '-refs', '5', '-g', index === 0 ? '120' : '60']
+        ? ['-b:v', '3104k', '-maxrate', '4500k', '-bufsize', '9000k', '-bf', '7', '-refs', '5', '-g', clip.rate === '60000/1001' ? '120' : '60']
         : ['-b:v', '14M', '-maxrate', '18M', '-bufsize', '36M']
       execFileSync('ffmpeg', [
         '-hide_banner', '-loglevel', 'error', '-y',

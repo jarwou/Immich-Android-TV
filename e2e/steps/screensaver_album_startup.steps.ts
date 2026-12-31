@@ -3,7 +3,7 @@ import { $, $$ } from '@wdio/globals'
 import { Given, Then, When } from '@cucumber/cucumber'
 import { clearAndLaunchApp } from '@giejay/android-e2e-runner/device'
 import { Key } from '@giejay/android-e2e-runner/keys'
-import { byTag, byTagMatching, byText, dpadSelect, pressKey, waitForGone, waitForVisible } from '@giejay/android-e2e-runner/ui'
+import { byTag, byTagMatching, byText, dpadSelect, eventually, pressKey, waitForGone, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { api, immichUrl } from '../support/immich.js'
 import { chooseApiKeySignIn, enterServerAndKey } from '../support/sign_in.js'
 import type { ImmichWorld } from '../support/world.js'
@@ -51,7 +51,9 @@ async function openScreensaverSettings(): Promise<void> {
 
 async function selectSeededAlbums(ids: string[]): Promise<void> {
   const remaining = new Set(ids.map((id) => `album_card_${id}`))
-  await waitForVisible(byTagMatching('album_card_.*'), 30_000)
+  // A wildcard matches multiple visible cards; use the collection rather than a strict single-element wait.
+  await eventually('at least one album card is available', async () =>
+    (await $$(byTagMatching('album_card_.*'))).length > 0, 30_000)
   let noProgress = 0
   // Keep each selection on the real picker. Its grid is lazy, so only use currently displayed cards.
   while (remaining.size > 0) {
