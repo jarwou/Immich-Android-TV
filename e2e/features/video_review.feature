@@ -100,3 +100,21 @@ Feature: Slow motion and fine video scrubbing
       | fps |
       | 30  |
       | 60  |
+
+  Scenario: D-pad seeking off preserves normal clip navigation while the timeline supports frame stepping
+    Given the Immich test server has an album "D-pad Navigation" with two distinct review videos
+    And the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_VIEW"
+    And I toggle "pref_row_view_slideshow"
+    And I toggle "pref_row_view_slideshow_display"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    And I press the "back" key 3 times
+    And I open the slideshow from album "D-pad Navigation"
+    And I open the slideshow controls bar
+    Then single-pressing the hidden remote arrows moves to the next and previous clip
+    When I pause the review video
+    Then the seek bar moves forward and backward one frame at 30 fps while paused

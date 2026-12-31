@@ -84,9 +84,8 @@ internal class VideoKeyScrubber(
     fun finishHold() {
         val active = gesture ?: return
         detach()
-        if (currentPlayer() === active.player && !active.player.isReleased &&
-            active.motion != null && active.player.reviewDuration() > 0L
-        ) {
+        if (active.motion == null) return
+        if (currentPlayer() === active.player && !active.player.isReleased && active.player.reviewDuration() > 0L) {
             settleHold(active)
         }
     }
@@ -157,7 +156,7 @@ internal class VideoKeyScrubber(
         val duration = player.reviewDuration()
         if (duration <= 0L) return
         val position = player.currentPosition.coerceIn(0L, duration)
-        if (onEdgeTap != null && (isDoubleTap(active) || atEdge(position, duration, active.forward))) {
+        if (onEdgeTap != null && (isDoubleTap(active) || atReviewEdge(position, duration, active.forward))) {
             clearDoubleTap()
             onEdgeTap.invoke(active.forward)
             return
@@ -187,9 +186,10 @@ internal class VideoKeyScrubber(
         return matches
     }
 
-    private fun atEdge(position: Long, duration: Long, forward: Boolean): Boolean =
-        if (forward) position >= duration - EDGE_EPSILON_MS else position <= EDGE_EPSILON_MS
 }
+
+private fun atReviewEdge(position: Long, duration: Long, forward: Boolean): Boolean =
+    if (forward) position >= duration - EDGE_EPSILON_MS else position <= EDGE_EPSILON_MS
 
 internal fun ExoPlayer.reviewSpeed(): VideoReviewSpeed = VideoReviewSpeed.from(playbackParameters.speed)
 

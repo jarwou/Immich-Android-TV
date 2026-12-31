@@ -318,3 +318,22 @@ Then('holding each timeline arrow at half speed renders several moving previews 
     }
   },
 )
+
+Then('single-pressing the hidden remote arrows moves to the next and previous clip', { timeout: 60_000 },
+  async () => {
+    await eventually('the two review clips have distinct durations', async () =>
+      ['0:20.0', '0:24.0'].includes(await $(duration).getText()), 10_000)
+    const initial = await $(duration).getText()
+    for (const [key, expected] of [
+      ['KEYCODE_DPAD_RIGHT', initial === '0:20.0' ? '0:24.0' : '0:20.0'],
+      ['KEYCODE_DPAD_LEFT', initial],
+    ]) {
+      await pressKey(Key.Back)
+      adb(process.env.E2E_UDID || undefined, 'shell', 'input', 'keyevent', key)
+      await browser.pause(400)
+      await pressKey(Key.Center)
+      await eventually(`a single arrow navigates to clip of duration ${expected}`, async () =>
+        await $(duration).getText() === expected, 10_000)
+    }
+  },
+)

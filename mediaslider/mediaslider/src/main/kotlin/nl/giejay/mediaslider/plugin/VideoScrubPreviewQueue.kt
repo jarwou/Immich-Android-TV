@@ -21,12 +21,15 @@ internal class VideoScrubPreviewQueue(
 
     fun next(nowMs: Long, ready: Boolean): Long? {
         val requested = requestedMs ?: return null
-        if (!ready || requested == issuedMs) return null
-        if (waitingForFrame && nowMs - lastIssueAtMs < frameAckTimeoutMs) return null
-        issuedMs = requested
-        lastIssueAtMs = nowMs
-        waitingForFrame = true
-        return requested
+        val awaitingAcknowledgement = waitingForFrame && nowMs - lastIssueAtMs < frameAckTimeoutMs
+        return if (!ready || requested == issuedMs || awaitingAcknowledgement) {
+            null
+        } else {
+            issuedMs = requested
+            lastIssueAtMs = nowMs
+            waitingForFrame = true
+            requested
+        }
     }
 
     fun onFrameRendered() {
