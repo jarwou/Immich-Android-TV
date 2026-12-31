@@ -343,3 +343,30 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  notify-ci:
+    name: Notify candidate CI completion
+    needs: [build, e2e]
+    if: ${{ always() && github.ref == 'refs/heads/test/v9-videos-menu' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      E2E_RESULT: ${{ needs.e2e.result }}
+    steps:
+      - name: Post one completion marker to the internal draft PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker="IMMICH_CI_COMPLETE run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"
+          endpoint="repos/$GITHUB_REPOSITORY/issues/1/comments"
+          comments=$(gh api --paginate "$endpoint" --jq '.[].body')
+          if grep -Fxq "$marker" <<< "$comments"; then
+            echo "Completion notification already delivered"
+            exit 0
+          fi
+          body=$(printf '%s\n\nBuild: %s\nE2E: %s\nCommit: %s\nRun: %s/%s/actions/runs/%s\n' \
+            "$marker" "$BUILD_RESULT" "$E2E_RESULT" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          gh api --method POST "$endpoint" -f body="$body" --silent
