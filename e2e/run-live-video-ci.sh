@@ -47,7 +47,7 @@ touch "$RUNNER_TEMP/e2e-started"
 logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
 (
     while true; do
-        adb logcat -v threadtime -s VideoPlaybackSource:D SlideshowPreload:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
+        adb logcat -v threadtime -s VideoPlaybackSource:D SlideshowPreload:D VideoStartup:D LandscapeRotation:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
         sleep 1
     done
 ) &
@@ -127,7 +127,7 @@ node --input-type=module -e '
 grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
 grep -h "LANDSCAPE ROTATION" reports/runs/*/logs/landscape_rotation-*.log 2>/dev/null || true
 grep -hE "STRESS RESULT|Live first-frame latency|Clip transition took" reports/runs/*/logs/playback*.log 2>/dev/null || true
-grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous" reports/diagnostics/logcat-*.log 2>/dev/null || true
+grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous|Selected visible|Decoded frame comparison|Direct state=|Direct video size:" reports/diagnostics/logcat-*.log 2>/dev/null || true
 # The runner labels scenarios passing on retry as flaky and exits successfully.
 # Preserve that evidence: a recovered device connection is allowed, an app assertion is not.
 if (( status == 0 )); then

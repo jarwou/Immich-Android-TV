@@ -76,7 +76,7 @@ class ImmichApplication : Application() {
     // Keep just the playback diagnostics needed for regression tests instead of verbose debug logs.
     private class LocalPlaybackDiagnosticsTree : Timber.Tree() {
         override fun isLoggable(tag: String?, priority: Int): Boolean =
-            priority >= Log.WARN || tag == "VideoPlaybackSource" || tag == "SlideshowPreload"
+            isLocalPlaybackDiagnosticLog(tag, priority)
 
         override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
             Log.println(priority, tag ?: "ImmichTV", message)
@@ -99,3 +99,10 @@ class ImmichApplication : Application() {
         }
     }
 }
+
+/** Keep optimized-test diagnostics useful without sending unrelated debug logs to logcat. */
+internal fun isLocalPlaybackDiagnosticLog(tag: String?, priority: Int): Boolean =
+    priority >= Log.WARN || when (tag) {
+        "VideoPlaybackSource", "SlideshowPreload", "VideoStartup", "LandscapeRotation" -> true
+        else -> false
+    }

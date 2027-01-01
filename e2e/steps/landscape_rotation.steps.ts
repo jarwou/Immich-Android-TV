@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { After, Given, Then } from '@cucumber/cucumber'
-import { adb, adbExecutable } from '@giejay/android-e2e-runner/adb'
+import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
 import { eventually } from '@giejay/android-e2e-runner/ui'
 import { startPreparedHlsProxy, type CachedHlsProxy } from '../support/cached_hls.js'
 import { deviceServerUrl, immichUrl } from '../support/immich.js'
 import { seedLandscapeRotation, type LandscapeMode } from '../support/landscape_hls_fixture.js'
 import { landscapeMarker, landscapeOrientation, type LandscapeOrientation } from '../support/landscape_rotation_probe.js'
-import { captureScreenPixels } from '../support/screen_pixels.js'
+import { captureScreenPixels, type CapturedScreenPixels } from '../support/screen_pixels.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
@@ -56,7 +55,7 @@ Then('the upright preview is visible before the first delayed live frame', { tim
       const hits = [...(proxies.get(this)?.segmentHits.values() ?? [])]
       const poster = landscapeOrientation(screen) === 'upright' && landscapeMarker(screen) === 'red'
       if (poster && hits.length === 1 && hits[0] === 0 && !logs.includes('Live first frame in')) {
-        captureOrientationEvidence('startup-delayed', 'poster-before-video')
+        captureOrientationEvidence(screen, 'startup-delayed', 'poster-before-video')
         log('STARTUP POSTER displayed before any HLS media segment or decoded frame')
         log(logs.split('\n').filter(line => line.includes('Selected visible poster in')).join('\n'))
         return true
@@ -66,13 +65,9 @@ Then('the upright preview is visible before the first delayed live frame', { tim
   },
 )
 
-function captureOrientationEvidence(mode: string, marker: string): void {
+function captureOrientationEvidence(screen: CapturedScreenPixels, mode: string, marker: string): void {
   mkdirSync('reports/diagnostics', { recursive: true })
-  const udid = process.env.E2E_UDID
-  writeFileSync(`reports/diagnostics/landscape-${mode}-${marker}.png`, execFileSync(
-    adbExecutable(), [...(udid ? ['-s', udid] : []), 'exec-out', 'screencap', '-p'],
-    { maxBuffer: 64 * 1024 * 1024, timeout: 30_000 },
-  ))
+  screen.savePng(`reports/diagnostics/landscape-${mode}-${marker}.png`)
 }
 
 Then('the labelled landscape video {string} renders upright moving frames', { timeout: 105_000 },
@@ -91,7 +86,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
         if (orientation !== 'unknown' && marker !== 'unknown' && !observed.has(marker)) {
           observed.set(marker, orientation)
           log(`LANDSCAPE ROTATION ${mode} rendered marker=${marker} orientation=${orientation}`)
-          captureOrientationEvidence(mode, marker)
+          captureOrientationEvidence(screen, mode, marker)
         }
         // A static poster cannot produce the two different marker states.
         return observed.size === 2
@@ -103,9 +98,19 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
     }
     assert.ok([...observed.values()].every(value => value === 'upright'),
       `Landscape ${mode} displayed upside-down video: ${JSON.stringify([...observed])}`)
+    const diagnostics = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'LandscapeRotation:D', 'VideoStartup:D')
     if (mode === 'lost') {
-      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'LandscapeRotation:D')
-      assert.ok(logs.includes('halfTurn=true'), 'Lost matrix requires guarded decoded-pixel evidence')
+      assert.ok(diagnostics.includes('halfTurn=true'), 'Lost matrix requires guarded decoded-pixel evidence')
+    }
+    if (mode === 'startup-delayed') {
+      const poster = /Selected visible poster in (\d+) ms/.exec(diagnostics)
+      const decoded = /Selected visible decoded frame in (\d+) ms/.exec(diagnostics)
+      assert.ok(poster && decoded, 'Expected independent selection-to-poster and selection-to-video timing')
+      const posterMs = Number(poster[1])
+      const frameMs = Number(decoded[1])
+      log(`STARTUP TIMING selection-to-poster=${posterMs}ms selection-to-decoded-frame=${frameMs}ms`)
+      assert.ok(posterMs <= 2_000, `Cold poster took ${posterMs}ms; expected at most 2000ms`)
+      assert.ok(frameMs >= 10_000 && frameMs > posterMs, 'Delayed HLS must not count the poster as a decoded frame')
     }
   },
 )

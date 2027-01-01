@@ -26,8 +26,9 @@ export async function seedVideoAlbum(
   expectTranscode: boolean,
   apiKey: string,
   baseUrl = immichUrl(),
+  processingTimeoutMs = TRANSCODE_TIMEOUT_MS,
 ): Promise<SeededAlbum> {
-  const id = await uploadVideo(fixture, new Date(), expectTranscode, apiKey, baseUrl)
+  const id = await uploadVideo(fixture, new Date(), expectTranscode, apiKey, baseUrl, processingTimeoutMs)
   const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds: [id] }, apiKey)
   log(`seeded video album "${albumName}" (${fixture}, transcoded: ${expectTranscode})`)
   return { id: album.id, name: album.albumName, assetIds: [id] }

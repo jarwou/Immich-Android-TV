@@ -107,7 +107,9 @@ Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
     const width = mode === 'direct-1080' ? 1920 : 3840
     const height = mode === 'direct-1080' ? 1080 : 2160
     const original = createOriginal(dir, rotated, width, height)
-    const album = await seedVideoAlbum(albumName, original, false, apiKey)
+    // Reuse the stress-fixture one-shot preview recovery for full-resolution landscape sources.
+    // Immich must still serve the real generated preview and byte-identical original.
+    const album = await seedVideoAlbum(albumName, original, false, apiKey, immichUrl(), 180_000)
     const id = album.assetIds[0]
     const asset = await api<{ width: number; height: number; exifInfo?: { orientation?: string | number } }>(
       immichUrl(), 'GET', `/assets/${id}`, undefined, apiKey,

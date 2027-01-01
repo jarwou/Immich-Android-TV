@@ -12,11 +12,16 @@ export interface ScreenPixels {
   at(x: number, y: number): Rgb
 }
 
+/** The saved PNG is generated from the exact same composed frame as the pixel observations. */
+export interface CapturedScreenPixels extends ScreenPixels {
+  savePng(path: string): void
+}
+
 const BYTES_PER_PIXEL = 4
 const MAX_SCREENCAP_BYTES = 64 * 1024 * 1024
 
 /** Reads the composed screen as raw RGBA, video layers included, so no image decoder is needed. */
-export function captureScreenPixels(): ScreenPixels {
+export function captureScreenPixels(): CapturedScreenPixels {
   const udid = process.env.E2E_UDID
   const raw = execFileSync(
     adbExecutable(),
@@ -28,6 +33,13 @@ export function captureScreenPixels(): ScreenPixels {
   // The header grew from 12 to 16 bytes in Android 9, so derive it from the pixel data's size.
   const headerSize = raw.length - width * height * BYTES_PER_PIXEL
   return {
+    savePng(path) {
+      execFileSync('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'rgba',
+        '-video_size', `${width}x${height}`, '-i', 'pipe:0', '-frames:v', '1',
+        '-c:v', 'png', '-threads', '1', path,
+      ], { input: raw.subarray(headerSize), timeout: 30_000 })
+    },
     at(x, y) {
       const column = Math.floor(x * (width - 1))
       const row = Math.floor(y * (height - 1))
