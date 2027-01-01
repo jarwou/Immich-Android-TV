@@ -2,19 +2,43 @@
 
 import argparse
 import os
+from itertools import combinations
 from pathlib import Path
 
 
-def encoder_cpu_set(available: set[int]) -> str:
-    """Keep at least two runner CPUs outside the server's allowed affinity."""
+def read_core_ids(available: set[int], sysfs: Path = Path("/sys/devices/system/cpu")) -> dict[int, str]:
+    """Use Linux's sibling masks, not CPU numbering, to identify physical cores."""
+    return {
+        cpu: (sysfs / f"cpu{cpu}" / "topology" / "thread_siblings_list").read_text().strip()
+        for cpu in available
+    }
+
+
+def partition_cpu_sets(available: set[int], core_ids: dict[int, str]) -> tuple[str, str]:
+    """Reserve two encoder threads while maximising both devices' physical core access.
+
+    On four distinct cores the devices can use separate cores. On a two-core,
+    four-thread runner, give each device one sibling of each physical core.
+    Splitting contiguous logical IDs can instead strand the decoder on one core.
+    """
     if len(available) < 4:
         raise ValueError("CPU-partitioned live playback requires four available runner CPUs")
-    return ",".join(map(str, sorted(available)[-2:]))
+
+    def score(pair: tuple[int, int]) -> tuple[int, int, int, tuple[int, int]]:
+        encoder_cores = {core_ids[cpu] for cpu in pair}
+        tv_cores = {core_ids[cpu] for cpu in available - set(pair)}
+        return min(2, len(tv_cores)), len(encoder_cores), -len(tv_cores & encoder_cores), pair
+
+    encoder = set(max(combinations(sorted(available), 2), key=score))
+    return ",".join(map(str, sorted(encoder))), ",".join(map(str, sorted(available - encoder)))
 
 
-def tv_cpu_set(available: set[int]) -> str:
-    encoder = {int(cpu) for cpu in encoder_cpu_set(available).split(",")}
-    return ",".join(map(str, sorted(available - encoder)))
+def encoder_cpu_set(available: set[int], core_ids: dict[int, str]) -> str:
+    return partition_cpu_sets(available, core_ids)[0]
+
+
+def tv_cpu_set(available: set[int], core_ids: dict[int, str]) -> str:
+    return partition_cpu_sets(available, core_ids)[1]
 
 
 def find_emulator(proc: Path = Path("/proc")) -> Path:
@@ -70,12 +94,13 @@ if __name__ == "__main__":
     group.add_argument("--check-tv")
     args = parser.parse_args()
     available = os.sched_getaffinity(0)
+    core_ids = read_core_ids(available)
     if args.pin_tv or args.check_tv:
         cpus = {int(cpu) for cpu in (args.pin_tv or args.check_tv).split(",")}
-        expected = {int(cpu) for cpu in tv_cpu_set(available).split(",")}
+        expected = {int(cpu) for cpu in tv_cpu_set(available, core_ids).split(",")}
         if cpus != expected:
             raise ValueError(f"Invalid TV CPU partition: {cpus}; expected {expected}")
         operation = pin_emulator if args.pin_tv else check_emulator
         operation(find_emulator(), cpus)
     else:
-        print(tv_cpu_set(available) if args.tv else encoder_cpu_set(available))
+        print(tv_cpu_set(available, core_ids) if args.tv else encoder_cpu_set(available, core_ids))
