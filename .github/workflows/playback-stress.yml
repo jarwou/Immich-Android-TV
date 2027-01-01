@@ -274,7 +274,7 @@ jobs:
       E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
       # A real TV has its own processor and does not share scheduling priority
       # with a CPU-heavy software NAS encoder. Preserve the raw contention case.
-      E2E_IMMICH_CPU_SHARES: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '256' || '0' }}
+      E2E_IMMICH_CPU_SHARES: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && !matrix.isolate_encoder && '256' || '0' }}
       E2E_STRESS_ENCODER_THREADS: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '2' || '0' }}
 
     steps:
@@ -305,8 +305,11 @@ jobs:
         if: matrix.isolate_encoder == true
         run: |
           cpuset=$(python3 e2e/support/runner_cpu_partition.py)
+          tv_cpuset=$(python3 e2e/support/runner_cpu_partition.py --tv)
           echo "E2E_IMMICH_CPUSET=$cpuset" >> "$GITHUB_ENV"
-          echo "Encoder CPU affinity: $cpuset; runner CPUs: $(nproc)"
+          echo "E2E_TV_CPUSET=$tv_cpuset" >> "$GITHUB_ENV"
+          echo "Encoder CPU affinity: $cpuset; TV CPU affinity: $tv_cpuset"
+          lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE
 
       - name: Ensure FFmpeg is installed
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -374,7 +377,7 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           ram-size: 3072M
-          cores: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && 4 || 2 }}
+          cores: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && !matrix.isolate_encoder && 4 || 2 }}
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
           script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}

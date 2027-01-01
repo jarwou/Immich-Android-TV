@@ -21,6 +21,11 @@ if (( stable < 5 )); then
     echo "::error::Emulator did not stabilise"
     exit 1
 fi
+# The fresh emulator has booted; constrain its existing and future workers before
+# starting the test server. Otherwise a four-vCPU guest competes with its own encoder.
+if [[ -n "${E2E_TV_CPUSET:-}" ]]; then
+    python3 support/runner_cpu_partition.py --pin-tv "$E2E_TV_CPUSET"
+fi
 touch "$RUNNER_TEMP/e2e-started"
 
 # Keep player and crash logs even if UiAutomator disconnects. Only collect relevant tags.
@@ -149,6 +154,11 @@ if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
         echo "::error::The requested encoder CPU partition was not verified"
         status=1
     fi
+fi
+if [[ -n "${E2E_TV_CPUSET:-}" ]] &&
+   ! python3 support/runner_cpu_partition.py --check-tv "$E2E_TV_CPUSET"; then
+    echo "::error::The virtual TV did not remain CPU-isolated"
+    status=1
 fi
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.
