@@ -24,9 +24,9 @@ jobs:
       ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
       RECORDED_LIVE_60: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[recorded-live-60]') }}
       GPU_BACKEND_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-backend-check]') }}
-      VERIFIED_V9_COMMIT: 76e0077fe6f761b8f7ac8d970ee3e051058a5dd8
-      VERIFIED_V9_RUN_ID: "53113228178"
-      VERIFIED_V9_APK_SHA256: ef66660696a439513c0e12d88e1cde9a76cd480b1a0e16f51937bfd705607c8f
+      VERIFIED_V9_COMMIT: 96fbb101c4e10d8576b0912b9635bf00e7e0db82
+      VERIFIED_V9_RUN_ID: "53138036447"
+      VERIFIED_V9_APK_SHA256: 7d03aff4d8fdb56f37e2d2179eb82e853970ca7404464e4614e122122fdafe3d
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
       max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
@@ -49,6 +49,7 @@ jobs:
           SCRUB_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-check]') }}
           SCRUB_VIDEOS_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-videos-check]') }}
           PORTRAIT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[portrait-check]') }}
+          LANDSCAPE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}
         run: python3 e2e/support/select_playback_matrix.py
 
@@ -106,7 +107,7 @@ jobs:
           npm run typecheck
           npm run test:dry
           python3 -m unittest discover -s support -p 'test_*.py'
-          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts support/recorded_hls.test.ts support/stress_clip.test.ts
+          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts support/recorded_hls.test.ts support/stress_clip.test.ts support/landscape_rotation_probe.test.ts
 
       # Cache the same pinned server stack once rather than independently pulling
       # the registry's layers for every shard. The emulator still starts fresh.

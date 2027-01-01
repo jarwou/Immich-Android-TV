@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { log } from '@giejay/android-e2e-runner/log'
+import { captureAsset, type CachedAsset } from './cached_hls.js'
+import { api, immichUrl, type SeededAlbum } from './immich.js'
+import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
+import { seedVideoAlbum } from './videos.js'
+
+export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180'
+
+function ffmpeg(args: string[]): void {
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: 180_000 })
+}
+
+/** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
+function createOriginal(dir: string, rotated: boolean): string {
+  const stored = path.join(dir, 'stored.mp4')
+  const original = path.join(dir, 'source.mp4')
+  const filters = [
+    'drawbox=x=0:y=ih/2:w=iw:h=ih/2:color=orange:t=fill',
+    'drawtext=text=TOP:fontcolor=white:fontsize=120:x=80:y=80',
+    'drawtext=text=BOTTOM:fontcolor=white:fontsize=120:x=w-tw-80:y=h-th-80',
+    'drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=red:t=fill',
+    "drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=lime:t=fill:enable='gte(mod(t,2),1)'",
+    ...(rotated ? ['hflip', 'vflip'] : []),
+  ]
+  ffmpeg([
+    '-f', 'lavfi', '-i', 'color=c=blue:s=3840x2160:r=60:d=2',
+    '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '4',
+    '-pix_fmt', 'yuv420p', '-g', '120', '-movflags', '+faststart', stored,
+  ])
+  // Stream-copy the two-second pattern so the full 16-second clip is genuinely 4K60.
+  ffmpeg([
+    '-stream_loop', '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
+    '-c', 'copy', '-t', '16', '-movflags', '+faststart', original,
+  ])
+  const probe = inspectLandscapeVideo(original)
+  assert.equal(probe.width, 3840)
+  assert.equal(probe.height, 2160)
+  assert.equal(probe.frameRate, '60/1')
+  assert.equal(probe.rotation, rotated ? 180 : 0)
+  assert.equal(probe.pixels, rotated ? 'inverted' : 'upright')
+  assert.equal(probe.marker, 'red')
+  log(`LANDSCAPE ROTATION source: ${JSON.stringify(probe)}`)
+  return original
+}
+
+/** Create the exact three ambiguous stream cases without changing any app metadata. */
+function prepareHls(dir: string, original: string, assetId: string, mode: LandscapeMode): CachedAsset {
+  const scaled = path.join(dir, 'scaled.mp4')
+  const playlist = path.join(dir, 'playlist.m3u8')
+  ffmpeg([
+    ...(mode === 'lost' || mode === 'retained' ? ['-noautorotate'] : []), '-i', original,
+    '-vf', 'scale=1920:1080', '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2',
+    '-pix_fmt', 'yuv420p', '-g', '120', '-sc_threshold', '0', '-movflags', '+faststart', scaled,
+  ])
+  // Remux with a known matrix, rather than trusting encoder propagation.
+  ffmpeg([
+    '-display_rotation:v:0', mode === 'retained' ? '180' : '0', '-i', scaled, '-c', 'copy',
+    '-f', 'hls', '-hls_time', '2', '-hls_list_size', '0', '-hls_segment_type', 'fmp4',
+    '-hls_segment_filename', path.join(dir, 'seg_%d.m4s'), playlist,
+  ])
+  const basePath = `/api/assets/${assetId}/video/stream/`
+  const sessionPath = basePath + randomUUID()
+  const variantPath = sessionPath + '/0/'
+  const playlistType = 'application/vnd.apple.mpegurl'
+  const files: CachedAsset['files'] = new Map()
+  const master = `#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080\n${variantPath.slice(basePath.length)}playlist.m3u8\n`
+  files.set(basePath + 'main.m3u8', { bytes: Buffer.from(master), contentType: playlistType })
+  const media = readFileSync(playlist)
+  files.set(variantPath + 'playlist.m3u8', { bytes: media, contentType: playlistType })
+  const segments = media.toString().split('\n').filter(line => /^seg_\d+\.m4s$/.test(line))
+  assert.ok(segments.length > 1, 'Prepared stream must contain multiple real video segments')
+  for (const filename of ['init.mp4', ...segments]) {
+    files.set(variantPath + filename, { bytes: readFileSync(path.join(dir, filename)), contentType: 'video/mp4' })
+  }
+  return { basePath, sessionPath, files }
+}
+
+function inspectHls(dir: string, hls: CachedAsset, mode: LandscapeMode) {
+  const init = [...hls.files.entries()].find(([name]) => name.endsWith('/init.mp4'))?.[1]
+  const segment = [...hls.files.entries()].find(([name]) => name.endsWith('/seg_0.m4s'))?.[1]
+  assert.ok(init && segment, 'Actual HLS init and first media segment are required')
+  const fragment = path.join(dir, 'first-fragment.mp4')
+  writeFileSync(fragment, Buffer.concat([init.bytes, segment.bytes]))
+  const probe = inspectLandscapeVideo(fragment)
+  log(`LANDSCAPE ROTATION ${mode} HLS: ${JSON.stringify(probe)}`)
+  assert.equal(probe.width, 1920)
+  assert.equal(probe.height, 1080)
+  assert.notEqual(probe.pixels, 'unknown', 'HLS first frame must contain the labelled source pattern')
+  if (!mode.startsWith('server-')) {
+    assert.equal(probe.rotation, mode === 'retained' ? 180 : 0)
+    assert.equal(probe.pixels, mode === 'lost' || mode === 'retained' ? 'inverted' : 'upright')
+    assert.equal(probe.frameRate, '60/1')
+  }
+}
+
+export async function seedLandscapeRotation(albumName: string, mode: LandscapeMode, apiKey: string):
+Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-rotation-'))
+  try {
+    const rotated = mode !== 'normal' && mode !== 'server-normal'
+    const original = createOriginal(dir, rotated)
+    const album = await seedVideoAlbum(albumName, original, false, apiKey)
+    const id = album.assetIds[0]
+    const asset = await api<{ width: number; height: number; exifInfo?: { orientation?: string | number } }>(
+      immichUrl(), 'GET', `/assets/${id}`, undefined, apiKey,
+    )
+    assert.equal(asset.width, 3840)
+    assert.equal(asset.height, 2160)
+    // Log rather than fabricate EXIF; if Immich omits orientation 3, that is relevant evidence.
+    log(`LANDSCAPE ROTATION ${mode} Immich metadata: width=${asset.width} height=${asset.height} orientation=${asset.exifInfo?.orientation ?? 'absent'}`)
+    // The server's preview may be an independent upright reference. Record its actual
+    // stored pixels too; do not assume the preview has applied the source display matrix.
+    try {
+      const response = await fetch(`${immichUrl()}/api/assets/${id}/thumbnail?size=preview`, {
+        headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(20_000),
+      })
+      assert.ok(response.ok, `Preview HTTP ${response.status}`)
+      const preview = path.join(dir, 'preview-image')
+      writeFileSync(preview, Buffer.from(await response.arrayBuffer()))
+      log(`LANDSCAPE ROTATION ${mode} Immich preview: ${JSON.stringify(inspectLandscapeVideo(preview))}`)
+    } catch (error) {
+      log(`LANDSCAPE ROTATION ${mode} preview probe unavailable: ${String(error)}`)
+    }
+    if (mode === 'direct-180') return { album }
+    const hls = mode.startsWith('server-')
+      ? await captureAsset(immichUrl(), id, apiKey)
+      : prepareHls(dir, original, id, mode)
+    inspectHls(dir, hls, mode)
+    return { album, hls }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}

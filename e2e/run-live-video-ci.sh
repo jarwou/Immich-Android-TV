@@ -91,8 +91,8 @@ trap cleanup EXIT
 feature="${1:-live_video}"
 if [[ "$feature" == regression-* ]]; then
     case "$feature" in
-        regression-review) suites=(video_review review_album trash_video live_video vertical_video live_portrait_rotation slideshow_chrome) ;;
-        regression-portrait) suites=(live_portrait_rotation live_video vertical_video) ;;
+        regression-review) suites=(video_review review_album trash_video live_video vertical_video live_portrait_rotation landscape_rotation slideshow_chrome) ;;
+        regression-portrait) suites=(live_portrait_rotation landscape_rotation live_video vertical_video) ;;
         regression-scrub-videos) suites=(video_review asset_feeds) ;;
         regression-navigation) suites=(navigation settings_navigation content_focus timeline) ;;
         regression-albums) suites=(album_group_by_day album_item_count album_photo_layout album_picker_focus albums browse_album) ;;
@@ -125,6 +125,7 @@ node --input-type=module -e '
     }
 ' || true
 grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
+grep -h "LANDSCAPE ROTATION" reports/runs/*/logs/landscape_rotation-*.log 2>/dev/null || true
 grep -hE "STRESS RESULT|Live first-frame latency|Clip transition took" reports/runs/*/logs/playback*.log 2>/dev/null || true
 grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous" reports/diagnostics/logcat-*.log 2>/dev/null || true
 # The runner labels scenarios passing on retry as flaky and exits successfully.
