@@ -3,6 +3,7 @@ import { After, Given, Then } from '@cucumber/cucumber'
 import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
 import { startCachedHlsProxy, startPreparedHlsProxy, type CachedHlsProxy } from '../support/cached_hls.js'
+import { readRecordedHls } from '../support/recorded_hls.js'
 import { deviceServerUrl, immichUrl } from '../support/immich.js'
 import { seedSidewaysPortrait } from '../support/sideways_hls_fixture.js'
 import type { ImmichWorld } from '../support/world.js'
@@ -16,11 +17,15 @@ Given('all live segments for the seeded stress clips have been prepared and cach
     const device = new URL(deviceServerUrl())
     assert.equal(device.hostname, 'localhost', 'The cached HLS comparison requires an isolated adb reverse')
     const interval = Number(process.env.E2E_HLS_SEGMENT_INTERVAL_MS ?? '0')
-    const proxy = await startCachedHlsProxy(immichUrl(), assets, this.requireApiKey(), interval)
+    const recorded = process.env.E2E_RECORDED_HLS
+    const proxy = recorded
+      ? await startPreparedHlsProxy(immichUrl(), readRecordedHls(recorded, assets), 0, true)
+      : await startCachedHlsProxy(immichUrl(), assets, this.requireApiKey(), interval)
     proxies.set(this, proxy)
     // Keep the original device-facing URL and auth; only the transport is intercepted.
     adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${proxy.port}`)
-    log(`All HLS segments are cached; the original transcode sessions have been closed. Segment interval ${interval} ms`)
+    log(recorded ? 'Replaying separately captured Immich HTTP response timing and exact HLS bytes' :
+      `All HLS segments are cached; the original transcode sessions have been closed. Segment interval ${interval} ms`)
   },
 )
 

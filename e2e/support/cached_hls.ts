@@ -3,7 +3,8 @@ import { createServer, request, type IncomingMessage, type ServerResponse } from
 import { log } from '@giejay/android-e2e-runner/log'
 
 type CachedResponse = { bytes: Buffer; contentType: string }
-export type CachedAsset = { basePath: string; sessionPath: string; files: Map<string, CachedResponse> }
+export type CachedAsset = { basePath: string; sessionPath: string; files: Map<string, CachedResponse>; availabilityMs?: Map<string, number> }
+export type RecordedAsset = CachedAsset & { availabilityMs: Map<string, number> }
 
 async function download(url: URL, headers: Record<string, string>): Promise<Buffer> {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(35_000) })
@@ -12,18 +13,25 @@ async function download(url: URL, headers: Record<string, string>): Promise<Buff
 }
 
 /** Record the actual Immich-generated HLS bytes and close its transcode session. */
-async function captureAsset(serverUrl: string, assetId: string, apiKey: string): Promise<CachedAsset> {
+export async function captureAsset(serverUrl: string, assetId: string, apiKey: string): Promise<RecordedAsset> {
   const base = new URL(`/api/assets/${assetId}/video/stream/`, serverUrl)
   const headers = { 'x-api-key': apiKey }
   const files = new Map<string, CachedResponse>()
+  const availabilityMs = new Map<string, number>()
   const masterUrl = new URL('main.m3u8', base)
   const deadline = Date.now() + 45_000
   let master: string | undefined
+  let start = 0
+  let masterReady = 0
   while (Date.now() < deadline) {
+    const requestStart = performance.now()
     const response = await fetch(masterUrl, { headers, signal: AbortSignal.timeout(20_000) })
     const body = await response.text()
     if (response.ok) {
       master = body
+      // Exclude upload/metadata provisioning retries; include the successful HTTP request.
+      start = requestStart
+      masterReady = performance.now() - start
       break
     }
     assert.ok(response.status === 404 && body.includes('metadata'), `Master HTTP ${response.status}`)
@@ -35,11 +43,13 @@ async function captureAsset(serverUrl: string, assetId: string, apiKey: string):
   const session = new URL(variant.split('/')[0], base)
   const variantUrl = new URL(variant, base)
   const variantBase = new URL('.', variantUrl)
-  const store = (url: URL, bytes: Buffer, contentType: string) => files.set(url.pathname, { bytes, contentType })
+  const store = (url: URL, bytes: Buffer, contentType: string, ready = performance.now() - start) => {
+    files.set(url.pathname, { bytes, contentType })
+    availabilityMs.set(url.pathname, ready)
+  }
   const playlistType = 'application/vnd.apple.mpegurl'
-  const start = performance.now()
   try {
-    store(masterUrl, Buffer.from(master), playlistType)
+    store(masterUrl, Buffer.from(master), playlistType, masterReady)
     const media = await download(variantUrl, { ...headers, 'x-immich-hls-pos': '0' })
     store(variantUrl, media, playlistType)
     const playlist = media.toString()
@@ -61,7 +71,7 @@ async function captureAsset(serverUrl: string, assetId: string, apiKey: string):
     const closed = await fetch(session, { method: 'DELETE', headers, signal: AbortSignal.timeout(15_000) })
     assert.ok(closed.ok, `Could not release captured stream: HTTP ${closed.status}`)
   }
-  return { basePath: base.pathname, sessionPath: session.pathname, files }
+  return { basePath: base.pathname, sessionPath: session.pathname, files, availabilityMs }
 }
 
 function serveCached(req: IncomingMessage, res: ServerResponse, file: CachedResponse) {
@@ -99,9 +109,17 @@ export async function startCachedHlsProxy(serverUrl: string, assetIds: string[],
 }
 
 /** Serve prepared fixture bytes using the same HTTP paths, pacing and forwarding as recorded HLS. */
-export async function startPreparedHlsProxy(serverUrl: string, assets: CachedAsset[], segmentIntervalMs = 0): Promise<CachedHlsProxy> {
+export async function startPreparedHlsProxy(
+  serverUrl: string, assets: CachedAsset[], segmentIntervalMs = 0, replayRecordedTiming = false,
+): Promise<CachedHlsProxy> {
   const segmentHits = new Map(assets.map(asset => [asset.basePath, 0]))
   assert.ok(Number.isFinite(segmentIntervalMs) && segmentIntervalMs >= 0, 'Invalid segment interval')
+  if (replayRecordedTiming) {
+    assert.ok(assets.every(asset => [...asset.files.keys()].every(name => {
+      const ready = asset.availabilityMs?.get(name)
+      return ready !== undefined && Number.isFinite(ready) && ready >= 0
+    })), 'Recorded HLS is missing a response availability time')
+  }
   // Approximate sequential segment production with independent clocks for each clip.
   // The recorded bytes stay identical; no encoder runs during playback.
   const sessionStarts = new Map<string, number>()
@@ -129,8 +147,11 @@ export async function startPreparedHlsProxy(serverUrl: string, assets: CachedAss
       }
       const segment = /\/seg_(\d+)\.m4s$/.exec(url.pathname)
       const readyIndex = segment ? Number(segment[1]) + 1 : url.pathname.endsWith('/init.mp4') ? 1 : 0
+      // Replay the observed HTTP availability schedule when supplied; other controls
+      // keep their existing fixed segment pacing and acceptance assertions.
+      const readyAt = replayRecordedTiming ? asset.availabilityMs!.get(url.pathname)! : readyIndex * segmentIntervalMs
       const delay = Math.max(0, (sessionStarts.get(asset.basePath) ?? performance.now()) +
-        readyIndex * segmentIntervalMs - performance.now())
+        readyAt - performance.now())
       const respond = () => {
         if (res.destroyed || res.writableEnded) return
         if (req.method === 'GET' && segment) {

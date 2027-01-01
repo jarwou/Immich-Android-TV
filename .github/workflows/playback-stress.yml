@@ -22,11 +22,13 @@ jobs:
     env:
       REUSE_V9_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[reuse-v9-full]') }}
       ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
+      RECORDED_LIVE_60: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[recorded-live-60]') }}
       VERIFIED_V9_COMMIT: 76e0077fe6f761b8f7ac8d970ee3e051058a5dd8
       VERIFIED_V9_RUN_ID: "53113228178"
       VERIFIED_V9_APK_SHA256: ef66660696a439513c0e12d88e1cde9a76cd480b1a0e16f51937bfd705607c8f
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
+      max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
     steps:
       - name: Select test matrix (full by default)
         id: test_matrix
@@ -89,7 +91,8 @@ jobs:
           portrait = os.environ["PORTRAIT_CHECK"] == "true"
           scrub_full = os.environ["SCRUB_FULL"] == "true"
           encoder_baseline = os.environ["ENCODER_BASELINE"] == "true"
-          assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait, encoder_baseline)) <= 1, "Choose one diagnostic scope"
+          recorded_live_60 = os.environ["RECORDED_LIVE_60"] == "true"
+          assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait, encoder_baseline, recorded_live_60)) <= 1, "Choose one diagnostic scope"
           # APK reuse is guarded by the actual build-input diff and checksum after checkout.
           if scrub_full:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
@@ -157,6 +160,17 @@ jobs:
                         or (job["mode"] == "prepared" and job["codec"] == "h264")
                         or job["feature"] in {"performance", "large_album_library"}]
               matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False))
+          elif recorded_live_60:
+              # Both source clips really run at 60 fps, with the same 1080p H264 quality.
+              # The first case replays exact bytes and HTTP timing captured on another runner;
+              # the second remains a real concurrent live session with no hard TV CPU pinning.
+              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
+                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
+              live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080 and job.get("isolate_encoder"))
+              matrix = [
+                  dict(paced, label="recorded-server-4k60", hevc_60="1", recorded_hls=True, segment_interval=0),
+                  dict(live, label="balanced-real-4k60", hevc_60="1", cpu_shares="1024", tv_cores=2),
+              ]
           elif encoder_baseline:
               # Match the 1080p H264 live profile with real Immich-produced HLS bytes,
               # but no simultaneous software encoder while the TV plays.
@@ -178,6 +192,7 @@ jobs:
           print(f"Selected {len(matrix)} E2E jobs")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+              output.write("max_parallel=" + ("1" if recorded_live_60 else "2") + "\n")
           PY
 
       - uses: actions/checkout@v4
@@ -237,7 +252,7 @@ jobs:
           npm run typecheck
           npm run test:dry
           python3 -m unittest discover -s support -p 'test_*.py'
-          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts
+          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts support/recorded_hls.test.ts
 
       # Cache the same pinned server stack once rather than independently pulling
       # the registry's layers for every shard. The emulator still starts fresh.
@@ -280,6 +295,37 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Capture real 4K60 HLS from a separate Immich runner
+        if: env.RECORDED_LIVE_60 == 'true'
+        working-directory: e2e
+        env:
+          E2E_STRESS_HEVC_60: '1'
+          E2E_IMMICH_CPU_SHARES: '256'
+        run: |
+          if command -v adb >/dev/null; then adb devices; fi
+          if pgrep -fa 'qemu-system|appium|android-e2e|wdio'; then
+            echo "::error::Unexpected Android emulator or test process on capture runner"
+            exit 1
+          fi
+          image="ghcr.io/immich-app/immich-server:$IMMICH_VERSION"
+          if ! docker image inspect "$image" >/dev/null 2>&1; then
+            docker load -i "$RUNNER_TEMP/immich-ci-images.tar"
+          fi
+          export E2E_IMMICH_CPUSET="$(python3 support/runner_cpu_partition.py)"
+          echo "Capture server CPU affinity: $E2E_IMMICH_CPUSET"
+          trap 'npm run stack:down' EXIT
+          npm run stack:up
+          npx --no-install tsx support/record_live_hls.ts reports/recorded-live-hls
+      - name: Upload captured HLS bytes and response timing
+        if: env.RECORDED_LIVE_60 == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: recorded-live-hls
+          path: e2e/reports/recorded-live-hls/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
       - name: Record candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
       - uses: actions/upload-artifact@v4
@@ -297,7 +343,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: ${{ fromJSON(needs.build.outputs.max_parallel) }}
       matrix:
         include: ${{ fromJSON(needs.build.outputs.test_matrix) }}
     env:
@@ -311,7 +357,8 @@ jobs:
       E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
       # A real TV has its own processor and does not share scheduling priority
       # with a CPU-heavy software NAS encoder. Preserve the raw contention case.
-      E2E_IMMICH_CPU_SHARES: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '256' || '0' }}
+      E2E_IMMICH_CPU_SHARES: ${{ matrix.cpu_shares || (matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '256' || '0') }}
+      E2E_RECORDED_HLS: ${{ matrix.recorded_hls && format('{0}/e2e/.recorded-live-hls', github.workspace) || '' }}
       E2E_STRESS_ENCODER_THREADS: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '2' || '0' }}
 
     steps:
@@ -392,6 +439,13 @@ jobs:
       - name: Record downloaded candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
 
+      - name: Download the exact independently captured HLS bytes
+        if: matrix.recorded_hls == true
+        uses: actions/download-artifact@v4
+        with:
+          name: recorded-live-hls
+          path: e2e/.recorded-live-hls
+
       - name: Install E2E dependencies and Appium driver
         working-directory: e2e
         run: |
@@ -415,7 +469,7 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           ram-size: 3072M
-          cores: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && 4 || 2 }}
+          cores: ${{ matrix.tv_cores || (matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && 4 || 2) }}
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
           script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}
