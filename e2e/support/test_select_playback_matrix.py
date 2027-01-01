@@ -44,9 +44,13 @@ class PlaybackMatrixTests(unittest.TestCase):
 
     def test_full_regressions_keep_raw_live_and_all_existing_scopes(self):
         matrix = select_matrix({"SCRUB_FULL": "true"})
-        self.assertEqual(len(matrix), 26)
+        self.assertEqual(len(matrix), 27)
         raw = {job["resolution"] for job in matrix if job["mode"] == "live" and job.get("isolate_encoder")}
         self.assertEqual(raw, {480, 720, 1080})
+        both_60 = [job for job in matrix if job['mode'] == 'live' and job.get('hevc_60') == '1']
+        self.assertEqual(len(both_60), 1)
+        self.assertEqual(both_60[0]['resolution'], 1080)
+        self.assertTrue(both_60[0]['isolate_encoder'])
         self.assertTrue(any(job["feature"] == "large_album_library" for job in matrix))
         self.assertTrue(any(job["feature"] == "performance" for job in matrix))
 

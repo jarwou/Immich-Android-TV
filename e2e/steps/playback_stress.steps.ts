@@ -134,6 +134,11 @@ Then('the live stress profile remained active', () => {
   const firstFrames = [...lines.matchAll(/Live first frame in (\d+) ms/g)].map(match => Number(match[1]))
   assert.ok(firstFrames.length >= 2, 'Both live clips must render a first frame')
   log(`Live first-frame latency (${resolution}p): ${firstFrames.join(', ')} ms`)
+  const startup = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
+  const selected = [...startup.matchAll(/Selected visible decoded frame in (\d+) ms/g)].map(match => Number(match[1]))
+  const poster = [...startup.matchAll(/Selected visible poster in (\d+) ms/g)].map(match => Number(match[1]))
+  assert.ok(selected.length >= 2, 'Both selected live clips must display a decoded frame')
+  log(`Live selection-to-poster (${resolution}p): ${poster.join(', ')} ms; selection-to-decoded-frame: ${selected.join(', ')} ms`)
 })
 
 Then('I collect decoder metrics from the test device', () => {

@@ -8,7 +8,7 @@ import { log } from '@giejay/android-e2e-runner/log'
 import { captureAsset, type CachedAsset } from './cached_hls.js'
 import { api, immichUrl, type SeededAlbum } from './immich.js'
 import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
-import { seedVideoAlbum } from './videos.js'
+import { seedVideoAlbum, uploadVideo } from './videos.js'
 
 export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'startup-delayed'
 
@@ -17,7 +17,7 @@ function ffmpeg(args: string[]): void {
 }
 
 /** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
-function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean): string {
+function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean, topColour = 'blue'): string {
   const stored = path.join(dir, 'stored.mp4')
   const original = path.join(dir, 'source.mp4')
   const filters = [
@@ -30,7 +30,7 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
     ...(rotated ? ['hflip', 'vflip'] : []),
   ]
   ffmpeg([
-    '-f', 'lavfi', '-i', `color=c=blue:s=${width}x${height}:r=60:d=${direct ? 8 : 2}`,
+    '-f', 'lavfi', '-i', `color=c=${topColour}:s=${width}x${height}:r=60:d=${direct ? 8 : 2}`,
     '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '4',
     '-pix_fmt', 'yuv420p', '-g', '120', '-movflags', '+faststart', stored,
   ])
@@ -46,6 +46,7 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   assert.equal(probe.rotation, rotated ? 180 : 0)
   assert.equal(probe.pixels, rotated ? 'inverted' : 'upright')
   assert.equal(probe.marker, 'red')
+  if (!rotated) assert.equal(probe.cyanTop, topColour === 'cyan')
   log(`LANDSCAPE ROTATION source: ${JSON.stringify(probe)}`)
   if (direct) {
     for (const [position, marker] of [[0.5, 'red'], [4.5, 'green'], [8.5, 'red'], [12.5, 'green']] as const) {
@@ -106,6 +107,7 @@ function inspectHls(dir: string, hls: CachedAsset, mode: LandscapeMode) {
     assert.equal(probe.pixels, mode === 'lost' || mode === 'retained' ? 'inverted' : 'upright')
     assert.equal(probe.frameRate, '60/1')
   }
+  return probe
 }
 
 export async function seedLandscapeRotation(albumName: string, mode: LandscapeMode, apiKey: string):
@@ -145,11 +147,49 @@ Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
       ? await captureAsset(immichUrl(), id, apiKey)
       : prepareHls(dir, original, id, mode)
     inspectHls(dir, hls, mode)
-    if (mode === 'startup-delayed') {
-      // Delay availability, not network bandwidth or video quality. All media bytes remain identical.
-      hls.availabilityMs = new Map([...hls.files.keys()].map(name => [name, /\.(mp4|m4s)$/.test(name) ? 10_000 : 0]))
-    }
+    if (mode === 'startup-delayed') setStartupDelay(hls, 10_000)
     return { album, hls }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function setStartupDelay(hls: CachedAsset, delayMs: number): void {
+  // Delay availability, not network bandwidth or video quality.
+  hls.availabilityMs = new Map([...hls.files.keys()].map(name => [name, /\.(mp4|m4s)$/.test(name) ? delayMs : 0]))
+}
+
+/** Two visibly distinct originals in the same album; only the next clip starts cold. */
+export async function seedLandscapeSwitchAlbum(albumName: string, apiKey: string):
+Promise<{ album: SeededAlbum; streams: CachedAsset[] }> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-switch-'))
+  try {
+    const assetIds: string[] = []
+    const streams: CachedAsset[] = []
+    const takenAt = Date.now()
+    for (const [index, colour] of ['blue', 'cyan'].entries()) {
+      const original = createOriginal(dir, false, 3840, 2160, false, colour)
+      const id = await uploadVideo(original, new Date(takenAt - index * 60_000), false, apiKey, immichUrl(), 180_000)
+      const hls = prepareHls(dir, original, id, 'normal')
+      const hlsProbe = inspectHls(dir, hls, 'normal')
+      assert.equal(hlsProbe.cyanTop, index === 1)
+      const response = await fetch(`${immichUrl()}/api/assets/${id}/thumbnail?size=preview`, {
+        headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(20_000),
+      })
+      assert.ok(response.ok, `Preview HTTP ${response.status}`)
+      const preview = path.join(dir, 'switch-preview')
+      writeFileSync(preview, Buffer.from(await response.arrayBuffer()))
+      const previewProbe = inspectLandscapeVideo(preview)
+      assert.equal(previewProbe.cyanTop, index === 1, 'The actual Immich preview must match its clip')
+      assert.equal(previewProbe.pixels, 'upright')
+      setStartupDelay(hls, index === 0 ? 0 : 10_000)
+      assetIds.push(id)
+      streams.push(hls)
+    }
+    const album = await api<{ id: string; albumName: string }>(
+      immichUrl(), 'POST', '/albums', { albumName, assetIds }, apiKey,
+    )
+    return { album: { id: album.id, name: album.albumName, assetIds }, streams }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

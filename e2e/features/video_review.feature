@@ -58,11 +58,15 @@ Feature: Slow motion and fine video scrubbing
     And I open the slideshow controls bar
     And I pause the review video
     And I cycle the playback speed to "0.5×"
+    And I set timeline scrubbing to "Off"
     And I move to the "next" review clip keeping "0.5×" speed
+    Then timeline scrubbing remains "Off"
+    When I set timeline scrubbing to "On"
     Then video playback advances at about 0.5 times normal speed
     When I cycle the playback speed to "0.25×"
     And I move to the "previous" review clip keeping "0.25×" speed
-    Then video playback advances at about 0.25 times normal speed
+    Then timeline scrubbing remains "On"
+    And video playback advances at about 0.25 times normal speed
     When I cycle the playback speed to "1×"
     And I move to the "next" review clip keeping "1×" speed
     Then video playback advances at about 1.0 times normal speed

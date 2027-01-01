@@ -1,33 +1,93 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { After, Given, Then } from '@cucumber/cucumber'
+import { After, Given, Then, When } from '@cucumber/cucumber'
 import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
-import { eventually } from '@giejay/android-e2e-runner/ui'
-import { startPreparedHlsProxy, type CachedHlsProxy } from '../support/cached_hls.js'
+import { Key } from '@giejay/android-e2e-runner/keys'
+import { eventually, pressKey } from '@giejay/android-e2e-runner/ui'
+import { startPreparedHlsProxy, type CachedHlsProxy, type CachedAsset } from '../support/cached_hls.js'
 import { deviceServerUrl, immichUrl } from '../support/immich.js'
-import { seedLandscapeRotation, type LandscapeMode } from '../support/landscape_hls_fixture.js'
-import { landscapeMarker, landscapeOrientation, type LandscapeOrientation } from '../support/landscape_rotation_probe.js'
+import { seedLandscapeRotation, seedLandscapeSwitchAlbum, type LandscapeMode } from '../support/landscape_hls_fixture.js'
+import { hasCyanLandscapeTop, landscapeMarker, landscapeOrientation, type LandscapeOrientation } from '../support/landscape_rotation_probe.js'
 import { captureScreenPixels, type CapturedScreenPixels } from '../support/screen_pixels.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
-const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'startup-delayed']
+const switchStreams = new WeakMap<ImmichWorld, [string, string]>()
+const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'startup-delayed', 'startup-switch-delayed']
 
 Given('the Immich server has album {string} with landscape rotation case {string}',
   { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, mode: string) {
-    assert.ok(modes.includes(mode), `Unknown landscape test case ${mode}`)
+    assert.ok(modes.includes(mode) && mode !== 'startup-switch-delayed', `Unknown landscape test case ${mode}`)
     const { album, hls } = await seedLandscapeRotation(albumName, mode as LandscapeMode, this.requireApiKey())
     this.seededAlbums.push(album)
     if (!hls) return
-    const device = new URL(deviceServerUrl())
-    assert.equal(device.hostname, 'localhost', 'The test proxy requires isolated adb reverse')
-    // Replay actual server bytes or precisely constructed controls, without competing encoding.
-    const proxy = await startPreparedHlsProxy(immichUrl(), [hls], 0, mode === 'startup-delayed')
-    proxies.set(this, proxy)
-    adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${proxy.port}`)
+    await installProxy(this, [hls], mode === 'startup-delayed')
   },
 )
+
+async function installProxy(world: ImmichWorld, streams: CachedAsset[], recordedTiming: boolean) {
+  const device = new URL(deviceServerUrl())
+  assert.equal(device.hostname, 'localhost', 'The test proxy requires isolated adb reverse')
+  const proxy = await startPreparedHlsProxy(immichUrl(), streams, 0, recordedTiming)
+  proxies.set(world, proxy)
+  adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${proxy.port}`)
+}
+
+Given('the Immich server has album {string} with a cold next landscape clip',
+  { timeout: 600_000 }, async function (this: ImmichWorld, albumName: string) {
+    const { album, streams } = await seedLandscapeSwitchAlbum(albumName, this.requireApiKey())
+    this.seededAlbums.push(album)
+    switchStreams.set(this, [streams[0].basePath, streams[1].basePath])
+    await installProxy(this, streams, true)
+  },
+)
+
+When('I select the cold next landscape clip', { timeout: 20_000 }, async function (this: ImmichWorld) {
+  const streams = switchStreams.get(this)
+  const proxy = proxies.get(this)
+  assert.ok(streams && proxy, 'Expected the two-clip test proxy')
+  assert.ok((proxy.segmentHits.get(streams[0]) ?? 0) > 0, 'The first clip must have decoded HLS')
+  await eventually('first blue clip has replaced its preview with decoded video', async () => {
+    const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
+    if (!logs.includes('Selected visible decoded frame in')) return false
+    const first = captureScreenPixels()
+    return landscapeOrientation(first) === 'upright' && !hasCyanLandscapeTop(first)
+  }, 8_000)
+  assert.equal(proxy.segmentHits.get(streams[1]), 0, 'The destination must not have media cached')
+  const preload = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'SlideshowPreload:D')
+  assert.ok(!preload.includes('Preloading adjacent clip index=1'), 'Cold selection must not be a preloaded transition')
+  // Start a fresh diagnostic window immediately before navigating with the actual remote key.
+  adb(process.env.E2E_UDID || undefined, 'logcat', '-c')
+  await pressKey(Key.Right)
+})
+
+Then('the cyan destination preview is visible before its first delayed segment', { timeout: 15_000 },
+  async function (this: ImmichWorld) {
+    const streams = switchStreams.get(this)
+    const proxy = proxies.get(this)
+    assert.ok(streams && proxy)
+    await eventually('new clip preview displayed during its cold HLS wait', async () => {
+      const screen = captureScreenPixels()
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D')
+      if (hasCyanLandscapeTop(screen) && landscapeOrientation(screen) === 'upright' &&
+          landscapeMarker(screen) === 'red' && proxy.segmentHits.get(streams[1]) === 0 &&
+          !logs.includes('Live first frame in') && !logs.includes('Selected visible decoded frame in')) {
+        captureOrientationEvidence(screen, 'startup-switch-delayed', 'poster-before-video')
+        log('COLD SWITCH: destination preview displayed before receiving its HLS media')
+        return true
+      }
+      return false
+    }, 8_000)
+  },
+)
+
+Then('both landscape clips requested their own HLS media', function (this: ImmichWorld) {
+  const streams = switchStreams.get(this)
+  const proxy = proxies.get(this)
+  assert.ok(streams && proxy)
+  assert.ok(streams.every(path => (proxy.segmentHits.get(path) ?? 0) > 0))
+})
 
 Then('the landscape player actually requested the HLS media', function (this: ImmichWorld) {
   const hits = [...(proxies.get(this)?.segmentHits.values() ?? [])]
@@ -90,6 +150,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
       await eventually('both red and green markers on actual landscape video frames', async () => {
         const screen = captureScreenPixels()
         const orientation = landscapeOrientation(screen)
+        if (mode === 'startup-switch-delayed' && !hasCyanLandscapeTop(screen)) return false
         const marker = landscapeMarker(screen)
         screenshotCount++
         if (mode.startsWith('direct-')) {
@@ -114,7 +175,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
     if (mode === 'lost') {
       assert.ok(diagnostics.includes('halfTurn=true'), 'Lost matrix requires guarded decoded-pixel evidence')
     }
-    if (mode === 'startup-delayed') {
+    if (mode === 'startup-delayed' || mode === 'startup-switch-delayed') {
       const poster = /Selected visible poster in (\d+) ms/.exec(diagnostics)
       const decoded = /Selected visible decoded frame in (\d+) ms/.exec(diagnostics)
       assert.ok(poster && decoded, 'Expected independent selection-to-poster and selection-to-video timing')
@@ -135,6 +196,7 @@ After(async function (this: ImmichWorld) {
     adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${new URL(immichUrl()).port}`)
   } finally {
     proxies.delete(this)
+    switchStreams.delete(this)
     await proxy.close()
   }
 })

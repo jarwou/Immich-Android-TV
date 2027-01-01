@@ -342,6 +342,12 @@ When('I set timeline scrubbing to {string}', { timeout: 45_000 }, async (mode: s
   ))
 })
 
+Then('timeline scrubbing remains {string}', async (mode: string) => {
+  assert.ok(['On', 'Off'].includes(mode))
+  await eventually(`timeline retains Scrub: ${mode} after clip navigation`, async () =>
+    await $(scrub).getAttribute('content-desc') === `Scrub: ${mode}`, 5_000)
+})
+
 Then('ten coarse timeline taps move fifteen minutes while paused', { timeout: 120_000 }, async () => {
   await moveFocusTo(seek)
   await eventually('thirty-minute video duration is known', async () =>

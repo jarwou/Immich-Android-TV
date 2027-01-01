@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { landscapeMarker, landscapeOrientation } from './landscape_rotation_probe.js'
+import { hasCyanLandscapeTop, landscapeMarker, landscapeOrientation } from './landscape_rotation_probe.js'
 import type { Rgb, ScreenPixels } from './screen_pixels.js'
 
 const BLUE = { r: 0, g: 0, b: 255 }
@@ -29,4 +29,10 @@ test('the moving marker is recognised in either orientation but not on blank or 
   assert.equal(landscapeMarker(sample(ORANGE, BLUE, GREEN)), 'green')
   assert.equal(landscapeMarker(sample(BLUE, ORANGE, BLACK)), 'unknown')
   assert.equal(landscapeMarker({ at: x => x < 0.5 ? RED : GREEN }), 'unknown')
+})
+
+test('cyan destination preview cannot be mistaken for the previous blue clip', () => {
+  assert.equal(hasCyanLandscapeTop(sample({ r: 0, g: 255, b: 255 }, ORANGE, RED)), true)
+  assert.equal(hasCyanLandscapeTop(sample(BLUE, ORANGE, RED)), false)
+  assert.equal(hasCyanLandscapeTop(sample(BLACK, ORANGE, RED)), false)
 })

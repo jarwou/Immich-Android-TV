@@ -29,6 +29,12 @@ export function landscapeMarker(screen: ScreenPixels): LandscapeMarker {
   return 'unknown'
 }
 
+/** Cyan is unique to the destination clip; blue is the clip being left. */
+export function hasCyanLandscapeTop(screen: ScreenPixels): boolean {
+  return [screen.at(0.35, 0.30), screen.at(0.65, 0.30)]
+    .every(pixel => pixel.g - pixel.r > GAP && pixel.b - pixel.r > GAP)
+}
+
 type VideoProbe = {
   width: number
   height: number
@@ -63,6 +69,6 @@ export function inspectLandscapeVideo(file: string, positionSeconds = 0) {
   return {
     width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate,
     rotation: ((angle % 360) + 360) % 360,
-    pixels: landscapeOrientation(pixels), marker: landscapeMarker(pixels),
+    pixels: landscapeOrientation(pixels), marker: landscapeMarker(pixels), cyanTop: hasCyanLandscapeTop(pixels),
   }
 }

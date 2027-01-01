@@ -58,10 +58,13 @@ def select_matrix(environ):
         live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
         paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
                      and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
+        live1080 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080
+                        and job.get("isolate_encoder"))
         matrix.extend([
             dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
             dict(paced, resolution=480, label="paced-480"),
             dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
+            dict(live1080, label="encoder-isolated-4k60-both-sources", hevc_60="1"),
         ])
     elif landscape or landscape_direct:
         review = next(job for job in matrix if job["feature"] == "regression-review")
