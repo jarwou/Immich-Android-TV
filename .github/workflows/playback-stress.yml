@@ -21,8 +21,10 @@ jobs:
     timeout-minutes: 45
     env:
       REUSE_V9_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[reuse-v9-full]') }}
-      VERIFIED_V9_COMMIT: ca50d9c8d7fe081b761979154728393c97d84415
-      VERIFIED_V9_APK_SHA256: 34c810224cb039b16648e1d2785712b8340d914efc59d82e07e244eba9455e1c
+      ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
+      VERIFIED_V9_COMMIT: 76e0077fe6f761b8f7ac8d970ee3e051058a5dd8
+      VERIFIED_V9_RUN_ID: "53113228178"
+      VERIFIED_V9_APK_SHA256: ef66660696a439513c0e12d88e1cde9a76cd480b1a0e16f51937bfd705607c8f
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
     steps:
@@ -86,8 +88,9 @@ jobs:
           scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
           portrait = os.environ["PORTRAIT_CHECK"] == "true"
           scrub_full = os.environ["SCRUB_FULL"] == "true"
-          assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
-          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or isolation or ci_repair or live_resource or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
+          encoder_baseline = os.environ["ENCODER_BASELINE"] == "true"
+          assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait, encoder_baseline)) <= 1, "Choose one diagnostic scope"
+          # APK reuse is guarded by the actual build-input diff and checksum after checkout.
           if scrub_full:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
@@ -154,6 +157,12 @@ jobs:
                         or (job["mode"] == "prepared" and job["codec"] == "h264")
                         or job["feature"] in {"performance", "large_album_library"}]
               matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False))
+          elif encoder_baseline:
+              # Match the 1080p H264 live profile with real Immich-produced HLS bytes,
+              # but no simultaneous software encoder while the TV plays.
+              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
+                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
+              matrix = [dict(paced, label="producer-baseline-control")]
           elif isolation:
               matrix = [job for job in matrix if job.get("isolate_encoder")]
           elif compare:
@@ -178,14 +187,16 @@ jobs:
         if: env.REUSE_V9_APK == 'true'
         run: |
           git fetch --no-tags --depth=1 origin "$VERIFIED_V9_COMMIT"
-          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml'
-          echo "Reusing precision-scrubbing APK already built and unit/static verified in run 52941061747"
+          # settings.gradle includes only app and mediaslider, not e2e. All other
+          # tracked inputs (including Gradle, resources and submodule gitlinks) must match.
+          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/**'
+          echo "Reusing APK built and unit/static verified in run $VERIFIED_V9_RUN_ID"
       - name: Download exact previously verified v9 APK
         if: env.REUSE_V9_APK == 'true'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52941061747
+          run-id: ${{ env.VERIFIED_V9_RUN_ID }}
           name: immich-tv-v9-preload-candidate
           path: app/build/outputs/apk/optimizedTest
       - name: Confirm identical candidate APK checksum
@@ -242,6 +253,32 @@ jobs:
         if: steps.server-images.outputs.cache-hit != 'true'
         working-directory: e2e
         run: bash ci-server-images.sh save "$RUNNER_TEMP/immich-ci-images.tar"
+
+      - name: Measure the software encoder without an Android emulator
+        if: env.ENCODER_BASELINE == 'true'
+        run: |
+          if command -v adb >/dev/null; then adb devices; fi
+          if pgrep -fa 'qemu-system|appium|android-e2e|wdio'; then
+            echo "::error::Unexpected emulator or test process on encoder baseline runner"
+            exit 1
+          fi
+          image="ghcr.io/immich-app/immich-server:$IMMICH_VERSION"
+          # A cache hit restores the tar rather than loading images into Docker.
+          if ! docker image inspect "$image" >/dev/null 2>&1; then
+            docker load -i "$RUNNER_TEMP/immich-ci-images.tar"
+          fi
+          cpuset=$(python3 e2e/support/runner_cpu_partition.py)
+          lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE
+          python3 e2e/support/encoder_baseline.py --image "$image" --cpuset "$cpuset" \
+            --output e2e/reports/encoder-baseline.json
+      - name: Upload isolated encoder measurements
+        if: always() && env.ENCODER_BASELINE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-encoder-baseline
+          path: e2e/reports/encoder-baseline.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Record candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
