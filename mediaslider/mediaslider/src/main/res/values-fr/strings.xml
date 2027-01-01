@@ -44,4 +44,6 @@
     <string name="slider_controls_speed">Vitesse de lecture</string>
     <string name="slider_speed_description">Vitesse de lecture : %1$s</string>
     <string name="slider_controls_album_review">Ajouter à un album</string>
+    <string name="slider_scrub_on">Précision : Oui</string>
+    <string name="slider_scrub_off">Précision : Non</string>
 </resources>

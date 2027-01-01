@@ -37,6 +37,9 @@ private val PLAY_PAUSE = PillButtonSpec(
 private val SPEED = PillButtonSpec(
     R.id.slider_ctrl_speed, R.drawable.ic_slider_speed, "slider_ctrl_speed", R.string.slider_controls_speed,
 )
+private val SCRUB = PillButtonSpec(
+    R.id.slider_ctrl_scrub, R.drawable.ic_slider_scrub, "slider_ctrl_scrub", R.string.slider_scrub_on,
+)
 private val MUTE = PillButtonSpec(
     R.id.slider_ctrl_mute, R.drawable.ic_slider_unmute, "slider_ctrl_mute", R.string.media_mute,
 )
@@ -80,6 +83,8 @@ internal class ControlsBarViews(
     val playPauseIcon: ImageView,
     val speedButton: LinearLayout,
     val speedLabel: TextView,
+    val scrubButton: LinearLayout,
+    val scrubLabel: TextView,
     val muteButton: LinearLayout,
     val muteIcon: ImageView,
     val externalPlayerButton: LinearLayout,
@@ -149,6 +154,8 @@ internal object ControlsPillFactory {
             playPauseIcon = video.playPause.icon,
             speedButton = video.speed.view,
             speedLabel = checkNotNull(video.speed.label),
+            scrubButton = video.scrub.view,
+            scrubLabel = checkNotNull(video.scrub.label),
             muteButton = video.mute.view,
             muteIcon = video.mute.icon,
             externalPlayerButton = video.external.view,
@@ -174,14 +181,16 @@ internal object ControlsPillFactory {
     ): VideoButtons {
         val playPause = pillBar.addButton(buttons.labeledButton(PLAY_PAUSE, R.string.slider_controls_video))
         val speed = pillBar.addButton(buttons.labeledButton(SPEED, R.string.slider_speed_normal))
+        val scrub = pillBar.addButton(buttons.labeledButton(SCRUB))
         val mute = pillBar.addButton(buttons.iconButton(MUTE))
         val external = pillBar.addButton(buttons.iconButton(EXTERNAL))
-        return VideoButtons(playPause, speed, mute, external, addDivider(context, pillBar))
+        return VideoButtons(playPause, speed, scrub, mute, external, addDivider(context, pillBar))
     }
 
     private data class VideoButtons(
         val playPause: PillButton,
         val speed: PillButton,
+        val scrub: PillButton,
         val mute: PillButton,
         val external: PillButton,
         val divider: View,
@@ -227,6 +236,7 @@ internal object ControlsPillFactory {
             views.nextButton,
             views.playPauseButton,
             views.speedButton,
+            views.scrubButton,
             views.muteButton,
             views.externalPlayerButton,
             views.intervalButton,

@@ -74,6 +74,28 @@ export async function seedReviewVideoAlbum(
   }
 }
 
+/** A full 30-minute 30 fps seekable clip without a long encode or large upload. */
+export async function seedLongReviewVideo(albumName: string, apiKey: string): Promise<SeededAlbum> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-long-review-'))
+  try {
+    const source = path.join(dir, 'two-seconds.mp4')
+    const output = path.join(dir, 'thirty-minutes.mp4')
+    execFileSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:r=30:d=2',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-pix_fmt', 'yuv420p',
+      '-g', '60', '-movflags', '+faststart', source,
+    ], { timeout: 30_000 })
+    execFileSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y', '-stream_loop', '899', '-i', source,
+      '-c', 'copy', '-t', '1800', '-movflags', '+faststart', output,
+    ], { timeout: 30_000 })
+    return await seedVideoAlbum(albumName, output, false, apiKey)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 /** Frame-number barcode: six payload bands plus white/black guard bands. */
 export async function seedFrameStepVideo(albumName: string, fps: number, apiKey: string): Promise<SeededAlbum> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-frame-step-'))

@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { Given, Then, When } from '@cucumber/cucumber'
-import { adb } from '@giejay/android-e2e-runner/adb'
+import { adb, adbExecutable } from '@giejay/android-e2e-runner/adb'
 import { Key } from '@giejay/android-e2e-runner/keys'
 import { byTagMatching, dpadSelect, eventually, holdKey, moveFocusTo, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
 import { log } from '@giejay/android-e2e-runner/log'
-import { seedFrameStepVideo, seedReviewVideoAlbum } from '../support/videos.js'
+import { seedFrameStepVideo, seedLongReviewVideo, seedReviewVideoAlbum } from '../support/videos.js'
 import { captureScreenPixels } from '../support/screen_pixels.js'
 import { traceHeldFrames } from '../support/scrub_frame_trace.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const control = (id: string) => byTagMatching(`.*:id/${id}`)
 const speed = control('slider_ctrl_speed')
+const scrub = control('slider_ctrl_scrub')
 const play = control('slider_ctrl_play_pause')
 const seek = control('slider_ctrl_seekbar')
 const pos = control('slider_video_position')
@@ -318,3 +321,43 @@ Then('single-pressing the hidden remote arrows moves to the next and previous cl
     }
   },
 )
+
+Given('the Immich test server has an album {string} with a thirty-minute review video', { timeout: 150_000 },
+  async function (this: ImmichWorld, albumName: string) {
+    this.seededAlbums.push(await seedLongReviewVideo(albumName, this.requireApiKey()))
+  },
+)
+
+When('I set timeline scrubbing to {string}', { timeout: 45_000 }, async (mode: string) => {
+  const expected = `Scrub: ${mode}`
+  const previous = await $(scrub).getAttribute('content-desc')
+  if (previous !== expected) await dpadSelect(scrub)
+  await eventually(`timeline shows ${expected}`, async () =>
+    await $(scrub).getAttribute('content-desc') === expected, 5_000)
+  const udid = process.env.E2E_UDID
+  mkdirSync('reports/diagnostics', { recursive: true })
+  writeFileSync(`reports/diagnostics/timeline-scrub-${mode.toLowerCase()}.png`, execFileSync(
+    adbExecutable(), [...(udid ? ['-s', udid] : []), 'exec-out', 'screencap', '-p'],
+    { maxBuffer: 64 * 1024 * 1024, timeout: 30_000 },
+  ))
+})
+
+Then('ten coarse timeline taps move fifteen minutes while paused', { timeout: 120_000 }, async () => {
+  await moveFocusTo(seek)
+  await eventually('thirty-minute video duration is known', async () =>
+    await $(duration).getText() === '30:00.0', 10_000)
+  const start = await settledPausedPosition()
+  const startedAt = Date.now()
+  for (let tap = 1; tap <= 10; tap++) {
+    await pressKey(Key.Right)
+    await expectPosition(start + tap * 90_000, 100)
+  }
+  const end = await settledPausedPosition()
+  assert.ok(Math.abs(end - start - 900_000) <= 100, `Coarse seek moved ${end - start}ms`)
+  assert.ok(Date.now() - startedAt < 60_000, 'Coarse navigation took over a minute')
+  await holdKey(Key.Left)
+  const back = await settledPausedPosition()
+  assert.ok(end - back >= 90_000, `Coarse reverse hold moved only ${end - back}ms`)
+  assert.equal(await $(play).getAttribute('content-desc'), 'Play')
+  assert.equal(await $(seek).getAttribute('focused'), 'true')
+})

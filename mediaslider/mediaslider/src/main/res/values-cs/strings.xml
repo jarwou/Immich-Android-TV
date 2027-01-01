@@ -46,4 +46,6 @@
     <string name="slider_controls_speed">Rychlost přehrávání</string>
     <string name="slider_speed_description">Rychlost přehrávání: %1$s</string>
     <string name="slider_controls_album_review">Přidat do alba</string>
+    <string name="slider_scrub_on">Posun: Zap.</string>
+    <string name="slider_scrub_off">Posun: Vyp.</string>
 </resources>

@@ -46,4 +46,6 @@
     <string name="slider_controls_speed">播放速度</string>
     <string name="slider_speed_description">播放速度：%1$s</string>
     <string name="slider_controls_album_review">添加到相册</string>
+    <string name="slider_scrub_on">精细定位：开</string>
+    <string name="slider_scrub_off">精细定位：关</string>
 </resources>

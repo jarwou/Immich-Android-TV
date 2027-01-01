@@ -44,4 +44,6 @@
     <string name="slider_controls_speed">Скорость воспроизведения</string>
     <string name="slider_speed_description">Скорость воспроизведения: %1$s</string>
     <string name="slider_controls_album_review">Добавить в альбом</string>
+    <string name="slider_scrub_on">Точный поиск: Вкл.</string>
+    <string name="slider_scrub_off">Точный поиск: Выкл.</string>
 </resources>
