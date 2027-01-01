@@ -12,7 +12,7 @@ import { captureScreenPixels, type CapturedScreenPixels } from '../support/scree
 import type { ImmichWorld } from '../support/world.js'
 
 const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
-const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-1080', 'startup-delayed']
+const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'startup-delayed']
 
 Given('the Immich server has album {string} with landscape rotation case {string}',
   { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, mode: string) {
@@ -77,12 +77,24 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
       const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
       return logs.includes('Selected visible decoded frame in')
     }, 8_000)
+    if (mode.startsWith('direct-')) {
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+      const expectedSize = mode === 'direct-1080' ? '1920x1080' : '3840x2160'
+      assert.ok(logs.includes(`Direct video size: ${expectedSize}`), `Expected direct ${expectedSize} decode`)
+      assert.ok(!logs.includes('Preparing live video stream'), 'Original control cannot fall back from live HLS')
+    }
     const observed = new Map<string, LandscapeOrientation>()
+    const started = Date.now()
+    let screenshotCount = 0
     try {
       await eventually('both red and green markers on actual landscape video frames', async () => {
         const screen = captureScreenPixels()
         const orientation = landscapeOrientation(screen)
         const marker = landscapeMarker(screen)
+        screenshotCount++
+        if (mode.startsWith('direct-')) {
+          log(`LANDSCAPE ROTATION ${mode} sample #${screenshotCount} at +${Date.now() - started}ms: ${marker}, ${orientation}`)
+        }
         if (orientation !== 'unknown' && marker !== 'unknown' && !observed.has(marker)) {
           observed.set(marker, orientation)
           log(`LANDSCAPE ROTATION ${mode} rendered marker=${marker} orientation=${orientation}`)
@@ -92,7 +104,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
         return observed.size === 2
       }, 70_000)
     } finally {
-      log(`LANDSCAPE ROTATION ${mode} rendered evidence: ${JSON.stringify([...observed])}`)
+      log(`LANDSCAPE ROTATION ${mode} rendered evidence: ${JSON.stringify([...observed])}; ${screenshotCount} samples`)
       const startup = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D', 'LandscapeRotation:D')
       log(startup.split('\n').filter(line => /Selected visible|frame comparison|first frame in|Direct state|Direct video size/.test(line)).join('\n'))
     }

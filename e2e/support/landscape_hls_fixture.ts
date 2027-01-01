@@ -10,14 +10,14 @@ import { api, immichUrl, type SeededAlbum } from './immich.js'
 import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
 import { seedVideoAlbum } from './videos.js'
 
-export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-1080' | 'startup-delayed'
+export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'startup-delayed'
 
 function ffmpeg(args: string[]): void {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: 180_000 })
 }
 
 /** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
-function createOriginal(dir: string, rotated: boolean, width: number, height: number): string {
+function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean): string {
   const stored = path.join(dir, 'stored.mp4')
   const original = path.join(dir, 'source.mp4')
   const filters = [
@@ -25,17 +25,18 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
     'drawtext=text=TOP:fontcolor=white:fontsize=120:x=80:y=80',
     'drawtext=text=BOTTOM:fontcolor=white:fontsize=120:x=w-tw-80:y=h-th-80',
     'drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=red:t=fill',
-    "drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=lime:t=fill:enable='gte(mod(t,2),1)'",
+    // Wide green intervals on direct controls rule out a one-second sampling alias.
+    `drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=lime:t=fill:enable='gte(t,${direct ? 4 : 1})'`,
     ...(rotated ? ['hflip', 'vflip'] : []),
   ]
   ffmpeg([
-    '-f', 'lavfi', '-i', `color=c=blue:s=${width}x${height}:r=60:d=2`,
+    '-f', 'lavfi', '-i', `color=c=blue:s=${width}x${height}:r=60:d=${direct ? 8 : 2}`,
     '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '4',
     '-pix_fmt', 'yuv420p', '-g', '120', '-movflags', '+faststart', stored,
   ])
-  // Stream-copy the two-second pattern so the full 16-second clip is genuinely 4K60.
+  // Stream-copy the pattern so the entire 16-second clip is genuinely 60fps.
   ffmpeg([
-    '-stream_loop', '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
+    '-stream_loop', direct ? '1' : '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
     '-c', 'copy', '-t', '16', '-movflags', '+faststart', original,
   ])
   const probe = inspectLandscapeVideo(original)
@@ -46,6 +47,14 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   assert.equal(probe.pixels, rotated ? 'inverted' : 'upright')
   assert.equal(probe.marker, 'red')
   log(`LANDSCAPE ROTATION source: ${JSON.stringify(probe)}`)
+  if (direct) {
+    for (const [position, marker] of [[0.5, 'red'], [4.5, 'green'], [8.5, 'red'], [12.5, 'green']] as const) {
+      const frame = inspectLandscapeVideo(original, position)
+      assert.equal(frame.marker, marker, `Stored source marker at ${position}s`)
+      assert.equal(frame.pixels, probe.pixels)
+      log(`LANDSCAPE ROTATION source frame ${position}s: ${frame.marker}, ${frame.pixels}`)
+    }
+  }
   return original
 }
 
@@ -103,10 +112,10 @@ export async function seedLandscapeRotation(albumName: string, mode: LandscapeMo
 Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-rotation-'))
   try {
-    const rotated = !['normal', 'server-normal', 'startup-delayed'].includes(mode)
+    const rotated = !['normal', 'server-normal', 'startup-delayed', 'direct-normal'].includes(mode)
     const width = mode === 'direct-1080' ? 1920 : 3840
     const height = mode === 'direct-1080' ? 1080 : 2160
-    const original = createOriginal(dir, rotated, width, height)
+    const original = createOriginal(dir, rotated, width, height, mode.startsWith('direct-'))
     // Reuse the stress-fixture one-shot preview recovery for full-resolution landscape sources.
     // Immich must still serve the real generated preview and byte-identical original.
     const album = await seedVideoAlbum(albumName, original, false, apiKey, immichUrl(), 180_000)

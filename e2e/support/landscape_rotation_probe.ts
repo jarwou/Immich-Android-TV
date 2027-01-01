@@ -21,7 +21,7 @@ export function landscapeOrientation(screen: ScreenPixels): LandscapeOrientation
   return 'unknown'
 }
 
-/** The centred marker alternates once a second, independently of the stored rotation. */
+/** The centred marker changes colour independently of the stored rotation. */
 export function landscapeMarker(screen: ScreenPixels): LandscapeMarker {
   const points = [screen.at(0.42, 0.49), screen.at(0.58, 0.51)]
   if (points.every(red)) return 'red'
@@ -39,7 +39,7 @@ type VideoProbe = {
 const SAMPLE_SIZE = 40
 
 /** Inspect the stored pixels, not FFmpeg's automatically rotated presentation. */
-export function inspectLandscapeVideo(file: string) {
+export function inspectLandscapeVideo(file: string, positionSeconds = 0) {
   const info = JSON.parse(execFileSync('ffprobe', [
     '-v', 'error', '-select_streams', 'v:0',
     '-show_entries', 'stream=width,height,avg_frame_rate:stream_side_data=rotation',
@@ -48,7 +48,7 @@ export function inspectLandscapeVideo(file: string) {
   const stream = info.streams[0]
   assert.ok(stream, 'Video probe did not return a video track')
   const bytes = execFileSync('ffmpeg', [
-    '-hide_banner', '-loglevel', 'error', '-noautorotate', '-i', file, '-map', '0:v:0',
+    '-hide_banner', '-loglevel', 'error', '-ss', String(positionSeconds), '-noautorotate', '-i', file, '-map', '0:v:0',
     '-frames:v', '1', '-vf', `scale=${SAMPLE_SIZE}:${SAMPLE_SIZE}`, '-pix_fmt', 'rgb24',
     '-f', 'rawvideo', 'pipe:1',
   ], { timeout: 30_000 })
