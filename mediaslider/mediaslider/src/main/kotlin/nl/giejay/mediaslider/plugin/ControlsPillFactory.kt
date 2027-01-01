@@ -110,18 +110,9 @@ internal object ControlsPillFactory {
         style: SliderStyle,
         onInteraction: () -> Unit,
     ): ControlsBarViews {
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            visibility = View.GONE
-            clipChildren = false
-            clipToPadding = false
-        }
         val seekRow = buildVideoSeekRow(context, style, onInteraction)
-        root.addView(seekRow.row)
-
         val pillBar = buildPillBar(context, style)
-        root.addView(pillBar)
+        val root = buildRoot(context, seekRow.row, pillBar)
         val (track, fill) = buildProgressTrack(context)
 
         val buttons = PillButtonFactory(context, style, onInteraction)
@@ -173,6 +164,17 @@ internal object ControlsPillFactory {
             progressFill = fill,
         )
     }
+
+    private fun buildRoot(context: Context, seekRow: LinearLayout, pillBar: LinearLayout) =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+            clipChildren = false
+            clipToPadding = false
+            addView(seekRow)
+            addView(pillBar)
+        }
 
     private fun buildVideoButtons(
         context: Context,

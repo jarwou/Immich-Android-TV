@@ -33,6 +33,15 @@ internal class VideoKeyScrubber(
         var renderTrace: VideoScrubRenderTrace? = null
         val holdStartMs = SystemClock.uptimeMillis() + HOLD_START_MS
         val preview = VideoScrubPreviewTarget()
+
+        /** Coarse holds preview timeline position only; no player seek until release. */
+        fun advanceCoarseHold(): Long {
+            val motion = coarseMotion ?: VideoCoarseSeekMotion(
+                player.currentPosition, player.reviewDuration(), forward,
+            ).also { coarseMotion = it }
+            motion.advance(SystemClock.uptimeMillis() - holdStartMs)
+            return motion.targetMs
+        }
     }
 
     private val handler by lazy { Handler(Looper.getMainLooper()) }
@@ -128,7 +137,8 @@ internal class VideoKeyScrubber(
     private fun advanceHold(active: Gesture) {
         val player = active.player
         if (active.coarse) {
-            advanceCoarseHold(active)
+            onTarget(active.advanceCoarseHold())
+            onInteraction()
             return
         }
         val motion = active.motion ?: VideoScrubMotion(
@@ -149,16 +159,6 @@ internal class VideoKeyScrubber(
             active.preview.next(cadence.previewTarget(target, player.reviewDuration()))?.let(player::seekForReview)
             onTarget(target)
         }
-        onInteraction()
-    }
-
-    private fun advanceCoarseHold(active: Gesture) {
-        val player = active.player
-        val motion = active.coarseMotion ?: VideoCoarseSeekMotion(
-            player.currentPosition, player.reviewDuration(), active.forward,
-        ).also { active.coarseMotion = it }
-        motion.advance(SystemClock.uptimeMillis() - active.holdStartMs)
-        onTarget(motion.targetMs)
         onInteraction()
     }
 
