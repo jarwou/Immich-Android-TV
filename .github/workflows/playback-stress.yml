@@ -252,7 +252,7 @@ jobs:
           npm run typecheck
           npm run test:dry
           python3 -m unittest discover -s support -p 'test_*.py'
-          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts support/recorded_hls.test.ts
+          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts support/recorded_hls.test.ts support/stress_clip.test.ts
 
       # Cache the same pinned server stack once rather than independently pulling
       # the registry's layers for every shard. The emulator still starts fresh.
@@ -313,7 +313,18 @@ jobs:
           fi
           export E2E_IMMICH_CPUSET="$(python3 support/runner_cpu_partition.py)"
           echo "Capture server CPU affinity: $E2E_IMMICH_CPUSET"
-          trap 'npm run stack:down' EXIT
+          capture_cleanup() {
+            local status=$?
+            if (( status != 0 )); then
+              docker compose -p immich-tv-e2e -f docker-compose.e2e.yml ps -a || true
+              docker compose -p immich-tv-e2e -f docker-compose.e2e.yml logs --no-color --tail=150 immich-server || true
+              docker inspect immich-tv-e2e-immich-server-1 --format '{{json .State}}' || true
+              free -h
+            fi
+            npm run stack:down || true
+            return "$status"
+          }
+          trap capture_cleanup EXIT
           npm run stack:up
           npx --no-install tsx support/record_live_hls.ts reports/recorded-live-hls
       - name: Upload captured HLS bytes and response timing
