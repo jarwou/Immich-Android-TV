@@ -130,16 +130,17 @@ def select_matrix(environ):
             dict(live, label="balanced-real-4k60", hevc_60="1", cpu_shares="1024", tv_cores=2),
         ]
     elif gpu_backend_check:
-        # Compare a different emulator graphics driver, holding source, codec,
-        # CPU topology and real-time assertions fixed. The control uses the
-        # actual successful capture from run 53124261069, not a new synthetic pace.
+        # Run 53127991151 selected Lavapipe for Vulkan but ANGLE/SwiftShader
+        # for GLES (guest Vulkan is disabled). Explicitly select the verified
+        # alternative GLES path, not the original direct SwiftShader renderer.
+        # Source, CPU topology, quality, recorded timing and assertions stay fixed.
         paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
                      and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
         live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080 and job.get("isolate_encoder"))
         matrix = [
-            dict(paced, label="lavapipe-recorded-4k60", hevc_60="1", recorded_hls=True,
-                 recorded_run_id="53124261069", segment_interval=0, gpu="lavapipe"),
-            dict(live, label="lavapipe-real-4k60", hevc_60="1", cpu_shares="1024", tv_cores=2, gpu="lavapipe"),
+            dict(paced, label="swangle-recorded-4k60", hevc_60="1", recorded_hls=True,
+                 recorded_run_id="53124261069", segment_interval=0, gpu="swangle"),
+            dict(live, label="swangle-real-4k60", hevc_60="1", cpu_shares="1024", tv_cores=2, gpu="swangle"),
         ]
     elif encoder_baseline:
         # Match the 1080p H264 live profile with real Immich-produced HLS bytes,

@@ -345,6 +345,10 @@ jobs:
       - name: Fail if the E2E tests ran and failed
         if: steps.e2e.outcome == 'failure'
         run: |
+          if [ -e "$RUNNER_TEMP/e2e-config-failure" ]; then
+            echo "::error::The requested test configuration was not verified; no playback result"
+            exit 1
+          fi
           if [ -e "$RUNNER_TEMP/e2e-started" ] && [ ! -e "$RUNNER_TEMP/e2e-infra-failure" ]; then
             echo "::error::E2E scenarios failed"
             exit 1

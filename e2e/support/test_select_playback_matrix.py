@@ -25,7 +25,7 @@ class PlaybackMatrixTests(unittest.TestCase):
             self.assertEqual(job["resolution"], 1080)
             self.assertEqual(job["hevc_60"], "1")
             self.assertEqual(job["codec"], "h264")
-            self.assertEqual(job["gpu"], "lavapipe")
+            self.assertEqual(job["gpu"], "swangle")
 
     def test_full_regressions_keep_raw_live_and_all_existing_scopes(self):
         matrix = select_matrix({"SCRUB_FULL": "true"})

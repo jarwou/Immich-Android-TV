@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 mkdir -p reports/diagnostics
-rm -f "$RUNNER_TEMP/e2e-infra-failure"
+rm -f "$RUNNER_TEMP/e2e-infra-failure" "$RUNNER_TEMP/e2e-started" "$RUNNER_TEMP/e2e-config-failure"
 # Do not begin an Appium session during the burst of reconnects immediately after boot.
 stable=0
 for attempt in {1..60}; do
@@ -26,19 +26,22 @@ fi
 if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
     python3 support/runner_cpu_partition.py --verify-tv
 fi
-touch "$RUNNER_TEMP/e2e-started"
-
-# The driver experiment must actually use a different backend, not silently
-# fall back to the existing SwiftShader configuration.
-if [[ "${E2E_EMULATOR_GPU:-swiftshader}" == lavapipe ]]; then
-    adb shell wm size | tee reports/diagnostics/display-size.txt
-    adb shell dumpsys SurfaceFlinger > reports/diagnostics/surface-flinger.txt
-    grep -i 'GLES:' reports/diagnostics/surface-flinger.txt || true
-    if ! grep -Ei 'GLES:.*(mesa|lavapipe|llvmpipe)' reports/diagnostics/surface-flinger.txt >/dev/null; then
-        echo "::error::The Mesa graphics backend was not verified; refusing to label a fallback as Lavapipe"
+# The alternative graphics experiment requires the active GLES adapter, not
+# merely a requested emulator flag or the unused guest Vulkan implementation.
+if [[ "${E2E_EMULATOR_GPU:-swiftshader}" == swangle ]]; then
+    if ! adb shell wm size | tee reports/diagnostics/display-size.txt ||
+       ! adb shell dumpsys SurfaceFlinger > reports/diagnostics/surface-flinger.txt; then
+        touch "$RUNNER_TEMP/e2e-infra-failure"
+        echo "::error::Could not inspect the emulator graphics adapter"
+        exit 1
+    fi
+    if ! python3 support/verify_graphics_backend.py reports/diagnostics/surface-flinger.txt; then
+        touch "$RUNNER_TEMP/e2e-config-failure"
+        echo "::error::Requested ANGLE/SwiftShader GLES backend was not verified; playback tests not started"
         exit 1
     fi
 fi
+touch "$RUNNER_TEMP/e2e-started"
 
 # Keep player and crash logs even if UiAutomator disconnects. Only collect relevant tags.
 logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
