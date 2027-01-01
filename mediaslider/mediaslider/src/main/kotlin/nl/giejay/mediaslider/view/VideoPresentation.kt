@@ -12,7 +12,9 @@ import kotlinx.coroutines.launch
 import nl.giejay.mediaslider.model.LivePortraitRotation
 import nl.giejay.mediaslider.model.PortraitQuarterTurn
 
-/** Owns the per-page surface and missing portrait rotation decision, including delayed metadata. */
+private const val HALF_TURN_DEGREES = 180
+
+/** Owns the per-page surface and guarded live rotation, including delayed portrait metadata. */
 internal class VideoPresentation(
     private val surfaceContainer: FrameLayout,
     private val rotation: LivePortraitRotation?,
@@ -24,6 +26,7 @@ internal class VideoPresentation(
     private var rotationLookup: Job? = null
     private var portraitTurn = (rotation as? LivePortraitRotation.Known)?.turn
     private var manualTurn: PortraitQuarterTurn? = null
+    private var landscapeHalfTurn = false
     private var decodedSize: VideoSize? = null
     private var currentTracks = Tracks.EMPTY
     private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyManualTurn() }
@@ -36,6 +39,7 @@ internal class VideoPresentation(
         currentTracks = tracks
         if (tracks.isEmpty) {
             manualTurn = null
+            landscapeHalfTurn = false
             decodedSize = null
             applyManualTurn()
         } else {
@@ -45,8 +49,8 @@ internal class VideoPresentation(
     }
 
     fun onVideoSizeChanged(videoSize: VideoSize, showOn: (VideoSurface) -> Unit) {
-        if (rotation == null) return
         decodedSize = videoSize
+        if (rotation == null && !landscapeHalfTurn) return
         if (!currentTracks.isEmpty) {
             updateSurface(showOn)
             resolveRotation(showOn)
@@ -55,7 +59,13 @@ internal class VideoPresentation(
 
     private fun updateSurface(showOn: (VideoSurface) -> Unit) {
         manualTurn = portraitTurn?.takeIf { currentTracks.mayBeMissingLivePortraitRotation(isLive(), decodedSize) }
-        showOn(currentTracks.videoSurface(surfaceViewFailed, manualTurn))
+        landscapeHalfTurn = landscapeHalfTurn && canProbeLandscape()
+        val surface = if (landscapeHalfTurn) {
+            VideoSurface.TEXTURE_VIEW
+        } else {
+            currentTracks.videoSurface(surfaceViewFailed, manualTurn)
+        }
+        showOn(surface)
         applyManualTurn()
     }
 
@@ -70,8 +80,20 @@ internal class VideoPresentation(
         }
     }
 
+    fun canProbeLandscape(): Boolean = rotation == null &&
+        currentTracks.mayBeMissingLivePortraitRotation(isLive(), decodedSize)
+
+    /** The preview comparison, not the unflagged dimensions, establishes the half turn. */
+    fun confirmLandscapeHalfTurn(showOn: (VideoSurface) -> Unit): Boolean {
+        if (!canProbeLandscape()) return false
+        landscapeHalfTurn = true
+        updateSurface(showOn)
+        return true
+    }
+
     private fun applyManualTurn() {
-        playerView()?.layoutForPortraitTurn(surfaceContainer.width, surfaceContainer.height, manualTurn)
+        val degrees = if (landscapeHalfTurn) HALF_TURN_DEGREES else manualTurn?.degrees ?: 0
+        playerView()?.layoutForVideoTurn(surfaceContainer.width, surfaceContainer.height, degrees)
     }
 
     fun release() {

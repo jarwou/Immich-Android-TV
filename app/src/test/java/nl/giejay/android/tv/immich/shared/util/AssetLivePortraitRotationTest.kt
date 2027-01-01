@@ -64,6 +64,18 @@ class AssetLivePortraitRotationTest {
         assertThat(lookup.resolve()).isNull()
     }
 
+    @Test
+    fun onlyUncertainLandscapeSourcesAreEligibleForPixelComparison() {
+        val landscape = portrait(null).copy(width = 3840, height = 2160)
+        assertThat(landscape.mayHaveLostLandscapeRotation()).isTrue()
+        assertThat(landscape.copy(exifInfo = AssetExifInfo(orientation = 3)).mayHaveLostLandscapeRotation()).isTrue()
+        assertThat(landscape.copy(exifInfo = AssetExifInfo(orientation = 1)).mayHaveLostLandscapeRotation()).isFalse()
+        assertThat(landscape.copy(exifInfo = AssetExifInfo(orientation = 6)).mayHaveLostLandscapeRotation()).isFalse()
+        assertThat(landscape.copy(type = "IMAGE").mayHaveLostLandscapeRotation()).isFalse()
+        assertThat(portrait(null).mayHaveLostLandscapeRotation()).isFalse()
+        assertThat(Asset(id = "unknown", type = "VIDEO").mayHaveLostLandscapeRotation()).isFalse()
+    }
+
     private fun portrait(orientation: Int?) = Asset(
         id = "portrait",
         type = "VIDEO",

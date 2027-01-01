@@ -129,6 +129,7 @@ fun Asset.toSliderItem(
         isPanorama = this.isPanoramaImage(),
         isFavorite = this.isFavorite,
         livePortraitRotation = if (!forceOriginalVideo) livePortraitRotation() else null,
+        probeLiveLandscapeRotation = !forceOriginalVideo && mayHaveLostLandscapeRotation(),
         liveVideoUrl = if (itemType == SliderItemType.VIDEO && !forceOriginalVideo) {
             ApiUtil.getLiveVideoUrl(hostName, this.id)
         } else {

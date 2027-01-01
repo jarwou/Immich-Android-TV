@@ -10,14 +10,14 @@ import { api, immichUrl, type SeededAlbum } from './immich.js'
 import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
 import { seedVideoAlbum } from './videos.js'
 
-export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180'
+export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-1080' | 'startup-delayed'
 
 function ffmpeg(args: string[]): void {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: 180_000 })
 }
 
 /** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
-function createOriginal(dir: string, rotated: boolean): string {
+function createOriginal(dir: string, rotated: boolean, width: number, height: number): string {
   const stored = path.join(dir, 'stored.mp4')
   const original = path.join(dir, 'source.mp4')
   const filters = [
@@ -29,7 +29,7 @@ function createOriginal(dir: string, rotated: boolean): string {
     ...(rotated ? ['hflip', 'vflip'] : []),
   ]
   ffmpeg([
-    '-f', 'lavfi', '-i', 'color=c=blue:s=3840x2160:r=60:d=2',
+    '-f', 'lavfi', '-i', `color=c=blue:s=${width}x${height}:r=60:d=2`,
     '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '4',
     '-pix_fmt', 'yuv420p', '-g', '120', '-movflags', '+faststart', stored,
   ])
@@ -39,8 +39,8 @@ function createOriginal(dir: string, rotated: boolean): string {
     '-c', 'copy', '-t', '16', '-movflags', '+faststart', original,
   ])
   const probe = inspectLandscapeVideo(original)
-  assert.equal(probe.width, 3840)
-  assert.equal(probe.height, 2160)
+  assert.equal(probe.width, width)
+  assert.equal(probe.height, height)
   assert.equal(probe.frameRate, '60/1')
   assert.equal(probe.rotation, rotated ? 180 : 0)
   assert.equal(probe.pixels, rotated ? 'inverted' : 'upright')
@@ -103,15 +103,17 @@ export async function seedLandscapeRotation(albumName: string, mode: LandscapeMo
 Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-rotation-'))
   try {
-    const rotated = mode !== 'normal' && mode !== 'server-normal'
-    const original = createOriginal(dir, rotated)
+    const rotated = !['normal', 'server-normal', 'startup-delayed'].includes(mode)
+    const width = mode === 'direct-1080' ? 1920 : 3840
+    const height = mode === 'direct-1080' ? 1080 : 2160
+    const original = createOriginal(dir, rotated, width, height)
     const album = await seedVideoAlbum(albumName, original, false, apiKey)
     const id = album.assetIds[0]
     const asset = await api<{ width: number; height: number; exifInfo?: { orientation?: string | number } }>(
       immichUrl(), 'GET', `/assets/${id}`, undefined, apiKey,
     )
-    assert.equal(asset.width, 3840)
-    assert.equal(asset.height, 2160)
+    assert.equal(asset.width, width)
+    assert.equal(asset.height, height)
     // Log rather than fabricate EXIF; if Immich omits orientation 3, that is relevant evidence.
     log(`LANDSCAPE ROTATION ${mode} Immich metadata: width=${asset.width} height=${asset.height} orientation=${asset.exifInfo?.orientation ?? 'absent'}`)
     // The server's preview may be an independent upright reference. Record its actual
@@ -127,11 +129,15 @@ Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
     } catch (error) {
       log(`LANDSCAPE ROTATION ${mode} preview probe unavailable: ${String(error)}`)
     }
-    if (mode === 'direct-180') return { album }
+    if (mode.startsWith('direct-')) return { album }
     const hls = mode.startsWith('server-')
       ? await captureAsset(immichUrl(), id, apiKey)
       : prepareHls(dir, original, id, mode)
     inspectHls(dir, hls, mode)
+    if (mode === 'startup-delayed') {
+      // Delay availability, not network bandwidth or video quality. All media bytes remain identical.
+      hls.availabilityMs = new Map([...hls.files.keys()].map(name => [name, /\.(mp4|m4s)$/.test(name) ? 10_000 : 0]))
+    }
     return { album, hls }
   } finally {
     rmSync(dir, { recursive: true, force: true })

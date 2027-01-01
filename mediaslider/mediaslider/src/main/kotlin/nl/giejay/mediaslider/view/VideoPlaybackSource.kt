@@ -41,6 +41,7 @@ internal class VideoPlaybackSource {
             Timber.tag(LIVE_LOG_TAG).d("Preparing live video stream")
             MediaSliderView.prepareMedia(liveUrl, player, factory, liveVideo = true)
         } else {
+            Timber.tag(LIVE_LOG_TAG).d("Preparing direct video")
             MediaSliderView.prepareMedia(directUrl, player, factory)
         }
     }
@@ -61,13 +62,13 @@ internal class VideoPlaybackSource {
     }
 
     fun onVideoSizeChanged(width: Int, height: Int) {
-        if (directPlaybackFallback != null) Timber.tag(LIVE_LOG_TAG).d("Live video size: %dx%d", width, height)
+        val path = if (isLive) "Live" else "Direct"
+        Timber.tag(LIVE_LOG_TAG).d("%s video size: %dx%d", path, width, height)
     }
 
     fun onPlaybackStateChanged(state: Int, positionMs: Long, bufferedMs: Long) {
-        if (directPlaybackFallback != null) {
-            Timber.tag(LIVE_LOG_TAG).d("Live state=%d positionMs=%d bufferedMs=%d", state, positionMs, bufferedMs)
-        }
+        val path = if (isLive) "Live" else "Direct"
+        Timber.tag(LIVE_LOG_TAG).d("%s state=%d positionMs=%d bufferedMs=%d", path, state, positionMs, bufferedMs)
     }
 
     fun onRenderedFirstFrame() {

@@ -13,7 +13,7 @@ import { captureScreenPixels } from '../support/screen_pixels.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
-const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180']
+const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-1080', 'startup-delayed']
 
 Given('the Immich server has album {string} with landscape rotation case {string}',
   { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, mode: string) {
@@ -24,7 +24,7 @@ Given('the Immich server has album {string} with landscape rotation case {string
     const device = new URL(deviceServerUrl())
     assert.equal(device.hostname, 'localhost', 'The test proxy requires isolated adb reverse')
     // Replay actual server bytes or precisely constructed controls, without competing encoding.
-    const proxy = await startPreparedHlsProxy(immichUrl(), [hls])
+    const proxy = await startPreparedHlsProxy(immichUrl(), [hls], 0, mode === 'startup-delayed')
     proxies.set(this, proxy)
     adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${proxy.port}`)
   },
@@ -38,7 +38,33 @@ Then('the landscape player actually requested the HLS media', function (this: Im
 Then('the landscape video preferred direct playback', () => {
   const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
   assert.ok(!logs.includes('Preparing live video stream'), 'Direct-play control must not use live HLS')
+  assert.ok(logs.includes('Preparing direct video'), 'Expected an actual direct video prepare')
 })
+
+Then('the direct landscape player has rendered a visible decoded frame', { timeout: 45_000 }, async () => {
+  await eventually('the direct player rendered a frame instead of a poster', async () => {
+    const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D')
+    return logs.includes('Selected visible decoded frame in') && logs.includes('Direct video size:')
+  }, 35_000)
+})
+
+Then('the upright preview is visible before the first delayed live frame', { timeout: 15_000 },
+  async function (this: ImmichWorld) {
+    await eventually('upright preview displayed while no media segments have been served', async () => {
+      const screen = captureScreenPixels()
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D')
+      const hits = [...(proxies.get(this)?.segmentHits.values() ?? [])]
+      const poster = landscapeOrientation(screen) === 'upright' && landscapeMarker(screen) === 'red'
+      if (poster && hits.length === 1 && hits[0] === 0 && !logs.includes('Live first frame in')) {
+        captureOrientationEvidence('startup-delayed', 'poster-before-video')
+        log('STARTUP POSTER displayed before any HLS media segment or decoded frame')
+        log(logs.split('\n').filter(line => line.includes('Selected visible poster in')).join('\n'))
+        return true
+      }
+      return false
+    }, 8_000)
+  },
+)
 
 function captureOrientationEvidence(mode: string, marker: string): void {
   mkdirSync('reports/diagnostics', { recursive: true })
@@ -52,6 +78,10 @@ function captureOrientationEvidence(mode: string, marker: string): void {
 Then('the labelled landscape video {string} renders upright moving frames', { timeout: 105_000 },
   async (mode: string) => {
     assert.ok(modes.includes(mode))
+    await eventually('a decoded video frame has replaced the preview', async () => {
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
+      return logs.includes('Selected visible decoded frame in')
+    }, 8_000)
     const observed = new Map<string, LandscapeOrientation>()
     try {
       await eventually('both red and green markers on actual landscape video frames', async () => {
@@ -68,9 +98,15 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
       }, 70_000)
     } finally {
       log(`LANDSCAPE ROTATION ${mode} rendered evidence: ${JSON.stringify([...observed])}`)
+      const startup = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D', 'LandscapeRotation:D')
+      log(startup.split('\n').filter(line => /Selected visible|frame comparison|first frame in|Direct state|Direct video size/.test(line)).join('\n'))
     }
     assert.ok([...observed.values()].every(value => value === 'upright'),
       `Landscape ${mode} displayed upside-down video: ${JSON.stringify([...observed])}`)
+    if (mode === 'lost') {
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'LandscapeRotation:D')
+      assert.ok(logs.includes('halfTurn=true'), 'Lost matrix requires guarded decoded-pixel evidence')
+    }
   },
 )
 

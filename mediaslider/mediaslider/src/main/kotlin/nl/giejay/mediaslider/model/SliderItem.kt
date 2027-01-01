@@ -21,6 +21,7 @@ class SliderItem(
     var isFavorite: Boolean = false,
     val liveVideoUrl: String? = null,
     val livePortraitRotation: LivePortraitRotation? = null,
+    val probeLiveLandscapeRotation: Boolean = false,
 ) {
     suspend fun get(metaDataType: MetaDataType): String? {
         return this.metaData[metaDataType]?.getValue()

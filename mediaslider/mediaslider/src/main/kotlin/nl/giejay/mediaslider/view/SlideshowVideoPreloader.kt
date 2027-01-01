@@ -97,7 +97,7 @@ internal class SlideshowVideoPreloader(
         pages.markPrepared(SlideshowVideoPage(destination.index, view, true))
         player.playWhenReady = false
         Timber.tag(PRELOAD_TAG).d("Preloading adjacent clip index=%d", destination.index)
-        view.videoPlayback.prepare(destination.item.mainItem, session.config.playback, dataSourceFactory(), player)
+        view.prepareVideo(destination.item.mainItem, session.config.playback, dataSourceFactory())
     }
 
     private fun currentIsBuffered(session: Session, index: Int): Boolean {

@@ -279,9 +279,10 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         val reused = videoPreloader.pages.activate(
             index, viewTag, config.playback.preferLiveVideo && sliderItem.mainItem.liveVideoUrl != null,
         )
+        viewTag.onActivated(config)
         if (!reused) player.seekTo(0, 0)
         if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
-            viewTag.videoPlayback.prepare(sliderItem.mainItem, config.playback, defaultExoFactory, player)
+            viewTag.prepareVideo(sliderItem.mainItem, config.playback, defaultExoFactory)
         }
         if (!config.playback.isVideoSoundEnable) player.volume = 0f
         player.playWhenReady = true

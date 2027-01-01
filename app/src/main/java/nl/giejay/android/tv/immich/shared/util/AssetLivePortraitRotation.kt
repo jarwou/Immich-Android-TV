@@ -31,3 +31,12 @@ private fun Asset.portraitTurn(): PortraitQuarterTurn? {
         else -> null
     }
 }
+
+private const val EXIF_ROTATE_HALF_TURN = 3
+
+/** Immich may omit the orientation of a 180-degree source. Its dimensions alone prove nothing. */
+internal fun Asset.mayHaveLostLandscapeRotation(): Boolean {
+    val orientation = exifInfo?.orientation
+    return type == "VIDEO" && displayRatio()?.let { it > 1.0 } == true &&
+        (orientation == null || orientation == EXIF_ROTATE_HALF_TURN)
+}
