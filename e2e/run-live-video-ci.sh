@@ -28,6 +28,18 @@ if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
 fi
 touch "$RUNNER_TEMP/e2e-started"
 
+# The driver experiment must actually use a different backend, not silently
+# fall back to the existing SwiftShader configuration.
+if [[ "${E2E_EMULATOR_GPU:-swiftshader}" == lavapipe ]]; then
+    adb shell wm size | tee reports/diagnostics/display-size.txt
+    adb shell dumpsys SurfaceFlinger > reports/diagnostics/surface-flinger.txt
+    grep -i 'GLES:' reports/diagnostics/surface-flinger.txt || true
+    if ! grep -Ei 'GLES:.*(mesa|lavapipe|llvmpipe)' reports/diagnostics/surface-flinger.txt >/dev/null; then
+        echo "::error::The Mesa graphics backend was not verified; refusing to label a fallback as Lavapipe"
+        exit 1
+    fi
+fi
+
 # Keep player and crash logs even if UiAutomator disconnects. Only collect relevant tags.
 logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
 (
@@ -137,7 +149,7 @@ fi
 adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 || true
 # A failed playback assertion can occur before the feature's final metrics step.
 # Emit the decoder counts regardless of outcome; retain the full dump as an artifact.
-if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
+if [[ "${E2E_STRESS_MODE:-}" =~ ^(live|paced|prepared)$ ]]; then
     python3 support/decoder_metrics.py reports/diagnostics/decoder-metrics.txt
 fi
 if [[ -f reports/diagnostics/live-encoder.log ]]; then

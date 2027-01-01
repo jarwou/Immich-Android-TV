@@ -5,7 +5,7 @@ import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
 import { byTagMatching, dpadSelect, eventually } from '@giejay/android-e2e-runner/ui'
 import { captureScreenPixels } from '../support/screen_pixels.js'
-import { measurePlaybackWindow, parsePlaybackWindow } from '../support/playback_trace.js'
+import { measurePlaybackWindow, measureRebuffering, parsePlaybackWindow } from '../support/playback_trace.js'
 import { seedPlaybackStressAlbum } from '../support/playback_stress_fixture.js'
 import type { ImmichWorld } from '../support/world.js'
 
@@ -113,7 +113,7 @@ Then('the stress clip moves smoothly for eight seconds', { timeout: 90_000 }, as
   const profile = `${process.env.E2E_STRESS_MODE ?? 'live'}-${process.env.E2E_STRESS_CODEC}-${process.env.E2E_STRESS_RESOLUTION}`
   mkdirSync('reports/playback-stress', { recursive: true })
   const output = { profile, durationMs: timeMs(await $(duration).getText()), rate, longestStall,
-    maxSampleGap, distinctFrames, spanMs, hostElapsedMs, samples }
+    maxSampleGap, distinctFrames, spanMs, hostElapsedMs, ...measureRebuffering(samples), samples }
   writeFileSync(`reports/playback-stress/${profile}-${Date.now()}.json`, JSON.stringify(output, null, 2))
   log(`STRESS RESULT ${JSON.stringify(output)}`)
   assert.ok(spanMs >= SAMPLE_WINDOW_MS, `Measured only ${spanMs} ms of playback`)

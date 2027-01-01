@@ -1,0 +1,53 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from select_playback_matrix import main, select_matrix
+
+
+class PlaybackMatrixTests(unittest.TestCase):
+    def test_graphics_comparison_preserves_real_live_and_recorded_4k60_inputs(self):
+        recorded, live = select_matrix({"GPU_BACKEND_CHECK": "true"})
+        self.assertEqual(recorded["mode"], "paced")
+        self.assertEqual(recorded["recorded_run_id"], "53124261069")
+        self.assertTrue(recorded["recorded_hls"])
+        self.assertEqual(recorded["segment_interval"], 0)
+        self.assertEqual(live["mode"], "live")
+        self.assertEqual(live["feature"], "playback_stress")
+        self.assertNotIn("recorded_hls", live)
+        self.assertTrue(live["isolate_encoder"])
+        self.assertEqual(live["cpu_shares"], "1024")
+        self.assertEqual(live["tv_cores"], 2)
+        for job in (recorded, live):
+            self.assertEqual(job["resolution"], 1080)
+            self.assertEqual(job["hevc_60"], "1")
+            self.assertEqual(job["codec"], "h264")
+            self.assertEqual(job["gpu"], "lavapipe")
+
+    def test_full_regressions_keep_raw_live_and_all_existing_scopes(self):
+        matrix = select_matrix({"SCRUB_FULL": "true"})
+        self.assertEqual(len(matrix), 26)
+        raw = {job["resolution"] for job in matrix if job["mode"] == "live" and job.get("isolate_encoder")}
+        self.assertEqual(raw, {480, 720, 1080})
+        self.assertTrue(any(job["feature"] == "large_album_library" for job in matrix))
+        self.assertTrue(any(job["feature"] == "performance" for job in matrix))
+
+    def test_every_scope_emits_one_serial_emulator_stream(self):
+        for scope in (None, "GPU_BACKEND_CHECK", "SCRUB_FULL", "RECORDED_LIVE_60"):
+            with self.subTest(scope=scope), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "output"
+                env = {"GITHUB_OUTPUT": str(path)}
+                if scope:
+                    env[scope] = "true"
+                with patch.dict(os.environ, env, clear=True):
+                    main()
+                outputs = dict(line.split("=", 1) for line in path.read_text().splitlines())
+                self.assertEqual(outputs["max_parallel"], "1")
+                self.assertGreater(len(json.loads(outputs["matrix"])), 0)
+
+    def test_conflicting_diagnostics_do_not_launch(self):
+        with self.assertRaisesRegex(AssertionError, "Choose one diagnostic scope"):
+            select_matrix({"GPU_BACKEND_CHECK": "true", "RECORDED_LIVE_60": "true"})

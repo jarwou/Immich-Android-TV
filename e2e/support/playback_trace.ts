@@ -48,3 +48,24 @@ export function measurePlaybackWindow(samples: PlaybackSample[]) {
   }
   return { spanMs, rate: (last.mediaMs - first.mediaMs) / spanMs, longestStall, maxSampleGap }
 }
+
+/** The trace emits state changes in addition to periodic samples. Summarise
+ * observed buffering intervals, including any partial interval at a boundary. */
+export function measureRebuffering(samples: PlaybackSample[]) {
+  const PLAYER_BUFFERING = 2
+  let rebufferCount = 0
+  let rebufferMs = 0
+  let minBufferAtRebufferMs: number | null = null
+  let minBufferedAheadMs = Number.POSITIVE_INFINITY
+  for (const [i, sample] of samples.entries()) {
+    const bufferedAhead = Math.max(0, sample.bufferedMs - sample.mediaMs)
+    minBufferedAheadMs = Math.min(minBufferedAheadMs, bufferedAhead)
+    if (sample.state !== PLAYER_BUFFERING) continue
+    if (samples[i - 1]?.state !== PLAYER_BUFFERING) {
+      rebufferCount += 1
+      minBufferAtRebufferMs = Math.min(minBufferAtRebufferMs ?? bufferedAhead, bufferedAhead)
+    }
+    if (samples[i + 1]) rebufferMs += samples[i + 1].wallMs - sample.wallMs
+  }
+  return { rebufferCount, rebufferMs, minBufferAtRebufferMs, minBufferedAheadMs }
+}

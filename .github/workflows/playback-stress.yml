@@ -23,6 +23,7 @@ jobs:
       REUSE_V9_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[reuse-v9-full]') }}
       ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
       RECORDED_LIVE_60: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[recorded-live-60]') }}
+      GPU_BACKEND_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-backend-check]') }}
       VERIFIED_V9_COMMIT: 76e0077fe6f761b8f7ac8d970ee3e051058a5dd8
       VERIFIED_V9_RUN_ID: "53113228178"
       VERIFIED_V9_APK_SHA256: ef66660696a439513c0e12d88e1cde9a76cd480b1a0e16f51937bfd705607c8f
@@ -30,6 +31,9 @@ jobs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
       max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Select test matrix (full by default)
         id: test_matrix
         env:
@@ -46,158 +50,8 @@ jobs:
           SCRUB_VIDEOS_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-videos-check]') }}
           PORTRAIT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[portrait-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}
-          FULL_MATRIX: >-
-            [
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"controls_auto_hide","segment_interval":0},
-              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
-              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
-              {"mode":"live","codec":"h264","resolution":480,"feature":"playback_stress","segment_interval":0,"label":"encoder-isolated","isolate_encoder":true},
-              {"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress","segment_interval":0,"label":"encoder-isolated","isolate_encoder":true},
-              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0,"label":"encoder-isolated","isolate_encoder":true},
-              {"mode":"paced","codec":"h264","resolution":720,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-review","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-navigation","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-albums","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-browse","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-overlays","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-slideshow","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-account","segment_interval":0},
-              {"mode":"prepared","codec":"h264","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
-              {"mode":"prepared","codec":"hevc","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
-              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0,"label":"encoder-cpu-1_5","cpu_limit":"1.5"},
-              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1800,"label":"slower-segments"},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"performance","segment_interval":0,"run_slow":"1"},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"large_album_library","segment_interval":0,"run_slow":"1"}
-            ]
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          matrix = json.loads(os.environ["FULL_MATRIX"])
-          preload = os.environ["PRELOAD_ONLY"] == "true"
-          compare = os.environ["ENCODER_COMPARE"] == "true"
-          isolation = os.environ["LIVE_ISOLATION_CHECK"] == "true"
-          ci_repair = os.environ["CI_REPAIR"] == "true"
-          live_resource = os.environ["LIVE_RESOURCE_CHECK"] == "true"
-          smoke = os.environ["V9_SMOKE"] == "true"
-          repair = os.environ["V9_REPAIR"] == "true"
-          final_check = os.environ["V9_FINAL_CHECK"] == "true"
-          screensaver = os.environ["V9_SCREENSAVER"] == "true"
-          scrub = os.environ["SCRUB_CHECK"] == "true"
-          scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
-          portrait = os.environ["PORTRAIT_CHECK"] == "true"
-          scrub_full = os.environ["SCRUB_FULL"] == "true"
-          encoder_baseline = os.environ["ENCODER_BASELINE"] == "true"
-          recorded_live_60 = os.environ["RECORDED_LIVE_60"] == "true"
-          assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait, encoder_baseline, recorded_live_60)) <= 1, "Choose one diagnostic scope"
-          # APK reuse is guarded by the actual build-input diff and checksum after checkout.
-          if scrub_full:
-              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
-              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
-                  dict(paced, resolution=480, label="paced-480"),
-                  dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
-              ])
-          elif portrait:
-              review = next(job for job in matrix if job["feature"] == "regression-review")
-              matrix = [dict(review, feature="regression-portrait", label="portrait-rotation")]
-          elif scrub or scrub_videos:
-              review = next(job for job in matrix if job["feature"] == "regression-review")
-              matrix = [dict(
-                  review,
-                  feature="regression-scrub-videos" if scrub_videos else "video_review",
-                  label="scrubbing-and-videos" if scrub_videos else "precision-scrubbing",
-              )]
-          elif screensaver:
-              slideshow = next(job for job in matrix if job["feature"] == "regression-slideshow")
-              matrix = [dict(slideshow, feature="regression-screensaver-startup")]
-          elif final_check:
-              pending = {"regression-slideshow", "regression-account"}
-              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
-              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              matrix = [job for job in matrix if job["feature"] in pending]
-              matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
-                  dict(paced, resolution=480, label="paced-480"),
-                  dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
-              ])
-          elif repair:
-              failed_features = {"regression-navigation", "regression-browse", "regression-account",
-                                 "regression-slideshow", "performance", "large_album_library"}
-              matrix = [job for job in matrix if job["feature"] in failed_features
-                        or (job["mode"] == "live" and job["resolution"] == 480)]
-              live480 = next(job for job in matrix if job["mode"] == "live")
-              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False))
-          elif smoke:
-              matrix = [
-                  job for job in matrix
-                  if job["resolution"] == 1080 and (
-                      job["feature"] == "playback_slideshow_preload"
-                      or (job["feature"] == "playback_stress" and job.get("isolate_encoder"))
-                      or job["feature"] == "regression-review"
-                  )
-              ]
-          elif preload:
-              matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
-          elif live_resource:
-              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
-              paced480 = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                              and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              matrix = [job for job in matrix if job["mode"] == "live" and job.get("isolate_encoder")]
-              matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
-                  dict(paced480, resolution=480, label="paced-480"),
-              ])
-          elif ci_repair:
-              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
-              matrix = [job for job in matrix if job == live480
-                        or (job["mode"] == "prepared" and job["codec"] == "h264")
-                        or job["feature"] in {"performance", "large_album_library"}]
-              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False))
-          elif recorded_live_60:
-              # Both source clips really run at 60 fps, with the same 1080p H264 quality.
-              # The first case replays exact bytes and HTTP timing captured on another runner;
-              # the second remains a real concurrent live session with no hard TV CPU pinning.
-              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080 and job.get("isolate_encoder"))
-              matrix = [
-                  dict(paced, label="recorded-server-4k60", hevc_60="1", recorded_hls=True, segment_interval=0),
-                  dict(live, label="balanced-real-4k60", hevc_60="1", cpu_shares="1024", tv_cores=2),
-              ]
-          elif encoder_baseline:
-              # Match the 1080p H264 live profile with real Immich-produced HLS bytes,
-              # but no simultaneous software encoder while the TV plays.
-              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              matrix = [dict(paced, label="producer-baseline-control")]
-          elif isolation:
-              matrix = [job for job in matrix if job.get("isolate_encoder")]
-          elif compare:
-              # Deliberate same-host contention experiment, not the split NAS/TV topology.
-              # These assertions still fail the diagnostic run if shared CPU causes stalls.
-              live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080)
-              matrix = [
-                  dict(live, label="uncapped-shared-host", cpu_limit="0", isolate_encoder=False),
-                  dict(live, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
-                  live,
-              ]
-          assert matrix, "No test jobs selected"
-          print(f"Selected {len(matrix)} E2E jobs")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
-              output.write("max_parallel=" + ("1" if recorded_live_60 else "2") + "\n")
-          PY
+        run: python3 e2e/support/select_playback_matrix.py
 
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - name: Verify only the approved test harness files changed
         if: env.REUSE_V9_APK == 'true'
         run: |
@@ -370,6 +224,7 @@ jobs:
       # with a CPU-heavy software NAS encoder. Preserve the raw contention case.
       E2E_IMMICH_CPU_SHARES: ${{ matrix.cpu_shares || (matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '256' || '0') }}
       E2E_RECORDED_HLS: ${{ matrix.recorded_hls && format('{0}/e2e/.recorded-live-hls', github.workspace) || '' }}
+      E2E_EMULATOR_GPU: ${{ matrix.gpu || 'swiftshader' }}
       E2E_STRESS_ENCODER_THREADS: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '2' || '0' }}
 
     steps:
@@ -454,6 +309,8 @@ jobs:
         if: matrix.recorded_hls == true
         uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.recorded_run_id || github.run_id }}
           name: recorded-live-hls
           path: e2e/.recorded-live-hls
 
@@ -481,7 +338,7 @@ jobs:
           disable-animations: true
           ram-size: 3072M
           cores: ${{ matrix.tv_cores || (matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && 4 || 2) }}
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
           script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}
 
