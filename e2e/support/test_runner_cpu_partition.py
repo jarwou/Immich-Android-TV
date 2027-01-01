@@ -1,15 +1,14 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 from runner_cpu_partition import (
-    check_emulator,
     encoder_cpu_set,
     find_emulator,
-    pin_emulator,
     read_core_ids,
-    tv_cpu_set,
+    partition_cpu_sets,
+    verify_emulator_capacity,
 )
 
 
@@ -17,17 +16,17 @@ class RunnerCpuPartitionTest(unittest.TestCase):
     def test_reserves_two_cpus_for_encoder_and_two_for_virtual_tv(self):
         cores = {cpu: str(cpu) for cpu in range(4)}
         self.assertEqual(encoder_cpu_set(set(cores), cores), "2,3")
-        self.assertEqual(tv_cpu_set(set(cores), cores), "0,1")
+        self.assertEqual(partition_cpu_sets(set(cores), cores)[1], "0,1")
 
     def test_uses_available_affinity_not_assumed_cpu_numbers(self):
         cores = {cpu: str(cpu) for cpu in (2, 4, 8, 10)}
         self.assertEqual(encoder_cpu_set(set(cores), cores), "8,10")
-        self.assertEqual(tv_cpu_set(set(cores), cores), "2,4")
+        self.assertEqual(partition_cpu_sets(set(cores), cores)[1], "2,4")
 
     def test_does_not_assign_more_encoder_cpus_on_larger_runner(self):
         cores = {cpu: str(cpu) for cpu in range(8)}
         self.assertEqual(encoder_cpu_set(set(cores), cores), "6,7")
-        self.assertEqual(tv_cpu_set(set(cores), cores), "0,1,2,3,4,5")
+        self.assertEqual(partition_cpu_sets(set(cores), cores)[1], "0,1,2,3,4,5")
 
     def test_refuses_runner_without_capacity_for_both_devices(self):
         cores = {cpu: str(cpu) for cpu in range(3)}
@@ -38,13 +37,13 @@ class RunnerCpuPartitionTest(unittest.TestCase):
         # Observed on the failed 1080p GitHub runner.
         cores = {0: "0-1", 1: "0-1", 2: "2-3", 3: "2-3"}
         self.assertEqual(encoder_cpu_set(set(cores), cores), "1,3")
-        self.assertEqual(tv_cpu_set(set(cores), cores), "0,2")
+        self.assertEqual(partition_cpu_sets(set(cores), cores)[1], "0,2")
 
     def test_interleaved_siblings_remain_balanced(self):
         # Observed on the passing 720p GitHub runner.
         cores = {0: "0,2", 1: "1,3", 2: "0,2", 3: "1,3"}
         self.assertEqual(encoder_cpu_set(set(cores), cores), "2,3")
-        self.assertEqual(tv_cpu_set(set(cores), cores), "0,1")
+        self.assertEqual(partition_cpu_sets(set(cores), cores)[1], "0,1")
 
     def test_prefers_no_physical_core_overlap_where_possible(self):
         cores = {0: "0", 1: "1", 2: "2", 3: "3", 4: "4-5", 5: "4-5"}
@@ -63,9 +62,9 @@ class RunnerCpuPartitionTest(unittest.TestCase):
                 (topology / "thread_siblings_list").write_text(mask + "\n")
             cores = read_core_ids({2, 4, 8, 10}, sysfs)
             self.assertEqual(encoder_cpu_set(set(cores), cores), "8,10")
-            self.assertEqual(tv_cpu_set(set(cores), cores), "2,4")
+            self.assertEqual(partition_cpu_sets(set(cores), cores)[1], "2,4")
 
-    def test_refuses_to_pin_an_ambiguous_emulator(self):
+    def test_refuses_an_ambiguous_emulator(self):
         with tempfile.TemporaryDirectory() as directory:
             proc = Path(directory)
             for pid, exe in [(123, "qemu-system-x86_64"), (456, "bash")]:
@@ -79,20 +78,15 @@ class RunnerCpuPartitionTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "exactly one"):
                 find_emulator(proc)
 
-    @patch("runner_cpu_partition.os.sched_getaffinity", return_value={0, 1})
-    @patch("runner_cpu_partition.os.sched_setaffinity")
-    @patch("runner_cpu_partition.thread_ids", return_value=[123, 124, 125])
-    def test_pins_main_thread_then_all_existing_workers(self, _threads, set_mask, _get):
-        pin_emulator(Path("/proc/123"), {0, 1})
-        self.assertEqual(set_mask.call_args_list, [
-            call(123, {0, 1}), call(123, {0, 1}), call(124, {0, 1}), call(125, {0, 1}),
-        ])
+    @patch("runner_cpu_partition.os.sched_getaffinity", return_value={0, 1, 2, 3})
+    def test_virtual_tv_can_use_all_four_host_cpus(self, get_mask):
+        verify_emulator_capacity(Path("/proc/123"), {0, 1, 2, 3})
+        get_mask.assert_called_once_with(123)
 
-    @patch("runner_cpu_partition.os.sched_getaffinity", side_effect=[{0}, {0, 2}])
-    @patch("runner_cpu_partition.thread_ids", return_value=[123, 124])
-    def test_detects_emulator_worker_sharing_encoder_core(self, _threads, _get):
-        with self.assertRaisesRegex(RuntimeError, "escaped"):
-            check_emulator(Path("/proc/123"), {0, 1})
+    @patch("runner_cpu_partition.os.sched_getaffinity", return_value={0, 2})
+    def test_detects_virtual_tv_stranded_on_two_cpus(self, _get):
+        with self.assertRaisesRegex(RuntimeError, "cannot use all"):
+            verify_emulator_capacity(Path("/proc/123"), {0, 1, 2, 3})
 
 
 if __name__ == "__main__":

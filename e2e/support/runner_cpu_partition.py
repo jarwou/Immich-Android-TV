@@ -1,4 +1,4 @@
-"""Separate the real Immich software encoder from the virtual TV in CI."""
+"""Reserve encoder capacity without restricting the virtual TV in CI."""
 
 import argparse
 import os
@@ -37,9 +37,6 @@ def encoder_cpu_set(available: set[int], core_ids: dict[int, str]) -> str:
     return partition_cpu_sets(available, core_ids)[0]
 
 
-def tv_cpu_set(available: set[int], core_ids: dict[int, str]) -> str:
-    return partition_cpu_sets(available, core_ids)[1]
-
 
 def find_emulator(proc: Path = Path("/proc")) -> Path:
     """Select only the single QEMU process launched by this isolated CI job."""
@@ -58,49 +55,22 @@ def find_emulator(proc: Path = Path("/proc")) -> Path:
     return matches[0]
 
 
-def thread_ids(process: Path) -> list[int]:
-    return sorted(int(task.name) for task in (process / "task").iterdir())
-
-
-def pin_emulator(process: Path, cpus: set[int]) -> None:
-    # Set the main thread first so any newly spawned threads inherit the mask.
-    os.sched_setaffinity(int(process.name), cpus)
-    for tid in thread_ids(process):
-        try:
-            os.sched_setaffinity(tid, cpus)
-        except ProcessLookupError:
-            # An existing worker can finish while enumerating /proc.
-            continue
-    check_emulator(process, cpus)
-
-
-def check_emulator(process: Path, cpus: set[int]) -> None:
-    for tid in thread_ids(process):
-        try:
-            actual = os.sched_getaffinity(tid)
-        except ProcessLookupError:
-            continue
-        # Some emulator workers may deliberately restrict themselves further.
-        if not actual or not actual <= cpus:
-            raise RuntimeError(f"Emulator thread {tid} escaped the TV CPU partition: {actual}")
-    print(f"Verified emulator PID {process.name} confined to TV CPUs {sorted(cpus)}")
+def verify_emulator_capacity(process: Path, available: set[int]) -> None:
+    """QEMU must retain the full host CPU allowance, not the encoder's smaller set."""
+    if len(available) < 4:
+        raise ValueError("Live playback requires four available runner CPUs")
+    actual = os.sched_getaffinity(int(process.name))
+    if not available <= actual:
+        raise RuntimeError(f"Emulator cannot use all runner CPUs: {actual}; expected {available}")
+    print(f"Verified emulator PID {process.name} can use runner CPUs {sorted(available)}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--tv", action="store_true")
-    group.add_argument("--pin-tv")
-    group.add_argument("--check-tv")
+    parser.add_argument("--verify-tv", action="store_true")
     args = parser.parse_args()
     available = os.sched_getaffinity(0)
-    core_ids = read_core_ids(available)
-    if args.pin_tv or args.check_tv:
-        cpus = {int(cpu) for cpu in (args.pin_tv or args.check_tv).split(",")}
-        expected = {int(cpu) for cpu in tv_cpu_set(available, core_ids).split(",")}
-        if cpus != expected:
-            raise ValueError(f"Invalid TV CPU partition: {cpus}; expected {expected}")
-        operation = pin_emulator if args.pin_tv else check_emulator
-        operation(find_emulator(), cpus)
+    if args.verify_tv:
+        verify_emulator_capacity(find_emulator(), available)
     else:
-        print(tv_cpu_set(available, core_ids) if args.tv else encoder_cpu_set(available, core_ids))
+        print(encoder_cpu_set(available, read_core_ids(available)))

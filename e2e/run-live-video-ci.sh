@@ -21,10 +21,10 @@ if (( stable < 5 )); then
     echo "::error::Emulator did not stabilise"
     exit 1
 fi
-# The fresh emulator has booted; constrain its existing and future workers before
-# starting the test server. Otherwise a four-vCPU guest competes with its own encoder.
-if [[ -n "${E2E_TV_CPUSET:-}" ]]; then
-    python3 support/runner_cpu_partition.py --pin-tv "$E2E_TV_CPUSET"
+# Check the emulator can use the full host allocation before starting the
+# real software encoder. Restricting QEMU to two CPUs caused decoder starvation.
+if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
+    python3 support/runner_cpu_partition.py --verify-tv
 fi
 touch "$RUNNER_TEMP/e2e-started"
 
@@ -135,9 +135,15 @@ if (( status == 0 )); then
     ' || status=$?
 fi
 adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 || true
+# A failed playback assertion can occur before the feature's final metrics step.
+# Emit the decoder counts regardless of outcome; retain the full dump as an artifact.
+if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
+    python3 support/decoder_metrics.py reports/diagnostics/decoder-metrics.txt
+fi
 if [[ -f reports/diagnostics/live-encoder.log ]]; then
     grep "^SEGMENT " reports/diagnostics/live-encoder.log | sort -u || true
     grep '^Encoder CPU' reports/diagnostics/live-encoder.log | sort -u || true
+    grep '^some avg10=' reports/diagnostics/live-encoder.log | tail -12 || true
     grep -E '^[[:space:]]*[0-9]+[[:space:]]+[0-9.]+[[:space:]]+ffmpeg' reports/diagnostics/live-encoder.log | head -10 || true
 fi
 if [[ "${E2E_IMMICH_CPU_SHARES:-0}" != 0 ]] &&
@@ -155,9 +161,9 @@ if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
         status=1
     fi
 fi
-if [[ -n "${E2E_TV_CPUSET:-}" ]] &&
-   ! python3 support/runner_cpu_partition.py --check-tv "$E2E_TV_CPUSET"; then
-    echo "::error::The virtual TV did not remain CPU-isolated"
+if [[ -n "${E2E_IMMICH_CPUSET:-}" ]] &&
+   ! python3 support/runner_cpu_partition.py --verify-tv; then
+    echo "::error::The virtual TV lost access to its host CPUs"
     status=1
 fi
 if (( status != 0 )); then
