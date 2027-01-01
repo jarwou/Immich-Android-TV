@@ -16,7 +16,7 @@ type StreamingConfig = Record<string, unknown> & {
 // These changes are made only to the isolated e2e server and restored after each scenario.
 const originalConfigs = new WeakMap<ImmichWorld, StreamingConfig>()
 
-async function configureStreaming(world: ImmichWorld, enabled: boolean, resolution: number, liveOnly = false, codec = 'h264') {
+async function configureStreaming(world: ImmichWorld, enabled: boolean, resolution: number, liveOnly = false, codec = 'h264', encoderThreads = 0) {
   const key = world.requireApiKey()
   const config = await api<StreamingConfig>(immichUrl(), 'GET', '/system-config', undefined, key)
   originalConfigs.set(world, config)
@@ -25,6 +25,7 @@ async function configureStreaming(world: ImmichWorld, enabled: boolean, resoluti
     ffmpeg: {
       ...config.ffmpeg,
       ...(liveOnly ? { transcode: 'disabled' } : {}),
+      ...(encoderThreads > 0 ? { threads: encoderThreads } : {}),
       realtime: { enabled, resolutions: [resolution], videoCodecs: [codec] },
     },
   }, key)
@@ -34,6 +35,9 @@ async function configureStreaming(world: ImmichWorld, enabled: boolean, resoluti
   }
   if (enabled && !updated.ffmpeg.realtime.videoCodecs.includes(codec)) throw new Error('Unexpected live video codec')
   if (liveOnly && updated.ffmpeg.transcode !== 'disabled') throw new Error('Offline transcoding is still enabled')
+  if (encoderThreads > 0 && updated.ffmpeg.threads !== encoderThreads) {
+    throw new Error('The test server did not apply the expected encoder thread count')
+  }
 }
 
 Given(/^the Immich test server has live video (enabled|disabled)$/, async function (this: ImmichWorld, state: string) {
@@ -46,8 +50,10 @@ Given('the Immich test server uses the stress-test live streaming profile', asyn
   if (!['h264', 'hevc'].includes(codec) || ![480, 720, 1080].includes(resolution)) {
     throw new Error('Unexpected stress-test streaming profile')
   }
-  await configureStreaming(this, true, resolution, true, codec)
-  log(`Stress profile: ${codec} ${resolution}p, offline transcoding disabled`)
+  const threads = Number(process.env.E2E_STRESS_ENCODER_THREADS ?? '0')
+  if (!Number.isInteger(threads) || threads < 0) throw new Error('Invalid stress encoder thread count')
+  await configureStreaming(this, true, resolution, true, codec, threads)
+  log(`Stress profile: ${codec} ${resolution}p, offline transcoding disabled, encoder threads ${threads || 'default'}`)
 })
 
 Given('the Immich test server has 1080p live video enabled without offline transcoding', async function (this: ImmichWorld) {

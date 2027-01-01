@@ -43,6 +43,7 @@ if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
                 server="${servers[0]}"
                 docker inspect --format 'Encoder CPU quota (NanoCPUs): {{.HostConfig.NanoCpus}}' "$server" || true
                 docker inspect --format 'Encoder CPU set: {{.HostConfig.CpusetCpus}}' "$server" || true
+                docker inspect --format 'Encoder CPU shares: {{.HostConfig.CpuShares}}' "$server" || true
                 cat /proc/pressure/cpu || true
                 docker exec "$server" find /data/encoded-video -type f -name 'seg_*.m4s' \
                     -printf 'SEGMENT %T@ %s %p\n' 2>/dev/null || true
@@ -132,6 +133,12 @@ adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 |
 if [[ -f reports/diagnostics/live-encoder.log ]]; then
     grep "^SEGMENT " reports/diagnostics/live-encoder.log | sort -u || true
     grep '^Encoder CPU' reports/diagnostics/live-encoder.log | sort -u || true
+    grep -E '^[[:space:]]*[0-9]+[[:space:]]+[0-9.]+[[:space:]]+ffmpeg' reports/diagnostics/live-encoder.log | head -10 || true
+fi
+if [[ "${E2E_IMMICH_CPU_SHARES:-0}" != 0 ]] &&
+   ! grep -Fxq "Encoder CPU shares: $E2E_IMMICH_CPU_SHARES" reports/diagnostics/live-encoder.log; then
+    echo "::error::The requested test server CPU shares were not verified"
+    status=1
 fi
 # Do not report success on the isolated profile unless the actual Docker server
 # was observed with the requested affinity and no accidental CPU time quota.

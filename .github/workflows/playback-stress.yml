@@ -33,6 +33,7 @@ jobs:
           ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
           LIVE_ISOLATION_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-isolation-check]') }}
           CI_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-ci-repair]') }}
+          LIVE_RESOURCE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-resource-check]') }}
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
           V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
@@ -76,6 +77,7 @@ jobs:
           compare = os.environ["ENCODER_COMPARE"] == "true"
           isolation = os.environ["LIVE_ISOLATION_CHECK"] == "true"
           ci_repair = os.environ["CI_REPAIR"] == "true"
+          live_resource = os.environ["LIVE_RESOURCE_CHECK"] == "true"
           smoke = os.environ["V9_SMOKE"] == "true"
           repair = os.environ["V9_REPAIR"] == "true"
           final_check = os.environ["V9_FINAL_CHECK"] == "true"
@@ -84,8 +86,8 @@ jobs:
           scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
           portrait = os.environ["PORTRAIT_CHECK"] == "true"
           scrub_full = os.environ["SCRUB_FULL"] == "true"
-          assert sum((preload, compare, isolation, ci_repair, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
-          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or isolation or ci_repair or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
+          assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
+          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or isolation or ci_repair or live_resource or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
           if scrub_full:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
@@ -137,6 +139,15 @@ jobs:
               ]
           elif preload:
               matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
+          elif live_resource:
+              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
+              paced480 = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
+                              and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
+              matrix = [job for job in matrix if job["mode"] == "live" and job.get("isolate_encoder")]
+              matrix.extend([
+                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
+                  dict(paced480, resolution=480, label="paced-480"),
+              ])
           elif ci_repair:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               matrix = [job for job in matrix if job == live480
@@ -215,7 +226,7 @@ jobs:
           npm run typecheck
           npm run test:dry
           python3 -m unittest discover -s support -p 'test_*.py'
-          npx --no-install tsx --test support/playback_trace.test.ts
+          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts
 
       # Cache the same pinned server stack once rather than independently pulling
       # the registry's layers for every shard. The emulator still starts fresh.
@@ -225,6 +236,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/immich-ci-images.tar
           key: immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-${{ hashFiles('e2e/docker-compose.e2e.yml') }}
+          restore-keys: |
+            immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-
       - name: Prepare server image cache
         if: steps.server-images.outputs.cache-hit != 'true'
         working-directory: e2e
@@ -259,6 +272,10 @@ jobs:
       E2E_STRESS_HEVC_60: ${{ matrix.hevc_60 || '0' }}
       E2E_HLS_SEGMENT_INTERVAL_MS: ${{ matrix.segment_interval }}
       E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
+      # A real TV has its own processor and does not share scheduling priority
+      # with a CPU-heavy software NAS encoder. Preserve the raw contention case.
+      E2E_IMMICH_CPU_SHARES: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '256' || '0' }}
+      E2E_STRESS_ENCODER_THREADS: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '2' || '0' }}
 
     steps:
       - name: Checkout repository
@@ -299,6 +316,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/immich-ci-images.tar
           key: immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-${{ hashFiles('e2e/docker-compose.e2e.yml') }}
+          restore-keys: |
+            immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-
       - name: Load or individually pull the pinned server images
         working-directory: e2e
         run: bash ci-server-images.sh load "$RUNNER_TEMP/immich-ci-images.tar"
@@ -355,6 +374,7 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           ram-size: 3072M
+          cores: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && 4 || 2 }}
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
           script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}

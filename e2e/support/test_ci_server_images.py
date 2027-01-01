@@ -70,6 +70,15 @@ class ServerImageCacheTest(unittest.TestCase):
         self.assertFalse(any(call.startswith("pull ") for call in calls))
         self.assertFalse(self.archive.exists())
 
+    def test_save_reuses_partial_cache_and_pulls_only_missing_tag(self):
+        self.archive.write_text("server:test\nredis:test")
+        calls = self.run_script("save")
+        self.assertNotIn("pull server:test", calls)
+        self.assertNotIn("pull redis:test", calls)
+        self.assertEqual(calls.count("pull db:test"), 2)
+        self.assertEqual(set(self.archive.read_text().splitlines()),
+                         {"server:test", "db:test", "redis:test"})
+
     def test_load_missing_archive_falls_back_to_pinned_tags(self):
         calls = self.run_script("load")
         self.assertIn("pull server:test", calls)

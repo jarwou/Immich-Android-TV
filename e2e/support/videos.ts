@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { log } from '@giejay/android-e2e-runner/log'
 import { api, immichUrl, seedAlbumWithPhotos, type SeededAlbum } from './immich.js'
+import { shouldRequeuePreview } from './preview_provisioning.js'
 
 const FIXTURES_DIR = path.resolve(import.meta.dirname, '..', 'fixtures')
 const TRANSCODE_TIMEOUT_MS = 90_000
@@ -147,13 +148,24 @@ async function waitForVideoProcessing(
   processingTimeoutMs: number,
 ): Promise<void> {
   const headers = { 'x-api-key': apiKey }
-  const deadline = Date.now() + processingTimeoutMs
+  const start = Date.now()
+  const deadline = start + processingTimeoutMs
+  let previewRequeued = false
   let thumbnailStatus: number | undefined
   let playbackStatus: number | undefined
   while (Date.now() < deadline) {
     const thumbnail = await fetch(`${baseUrl}/api/assets/${assetId}/thumbnail?size=preview`, { headers })
     thumbnailStatus = thumbnail.status
     await thumbnail.arrayBuffer()
+    if (processingTimeoutMs > TRANSCODE_TIMEOUT_MS &&
+        shouldRequeuePreview(thumbnail.status, Date.now() - start, previewRequeued)) {
+      // The isolated Immich server can miss a background thumbnail job after upload.
+      // Ask it to generate the real preview for this single synthetic asset; still
+      // require HTTP success and an exact-original playback match before starting.
+      await api(baseUrl, 'POST', '/assets/jobs', { ids: [assetId], name: 'regenerate-thumbnail' }, apiKey)
+      previewRequeued = true
+      log(`Requeued missing stress-test preview for ${assetId}`)
+    }
     // A preview is required anyway. Do not repeatedly download a large original
     // while the server is still generating its thumbnail.
     if (thumbnail.ok) {

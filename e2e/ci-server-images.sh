@@ -11,7 +11,8 @@ if [[ -z "$image_list" ]]; then
     exit 1
 fi
 
-if [[ "$mode" == load && -s "$archive" ]]; then
+# A partial cache hit for the same pinned tags can also seed a new cache.
+if [[ -s "$archive" ]]; then
     if ! docker load -i "$archive"; then
         echo "::warning::Cached test images could not be loaded; pulling missing images"
     fi
