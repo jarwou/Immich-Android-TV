@@ -42,6 +42,8 @@ if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
             if (( ${#servers[@]} == 1 )); then
                 server="${servers[0]}"
                 docker inspect --format 'Encoder CPU quota (NanoCPUs): {{.HostConfig.NanoCpus}}' "$server" || true
+                docker inspect --format 'Encoder CPU set: {{.HostConfig.CpusetCpus}}' "$server" || true
+                cat /proc/pressure/cpu || true
                 docker exec "$server" find /data/encoded-video -type f -name 'seg_*.m4s' \
                     -printf 'SEGMENT %T@ %s %p\n' 2>/dev/null || true
                 date -u +%FT%TZ
@@ -129,6 +131,17 @@ fi
 adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 || true
 if [[ -f reports/diagnostics/live-encoder.log ]]; then
     grep "^SEGMENT " reports/diagnostics/live-encoder.log | sort -u || true
+    grep '^Encoder CPU' reports/diagnostics/live-encoder.log | sort -u || true
+fi
+# Do not report success on the isolated profile unless the actual Docker server
+# was observed with the requested affinity and no accidental CPU time quota.
+if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
+    encoder_log=reports/diagnostics/live-encoder.log
+    if ! grep -Fxq "Encoder CPU set: $E2E_IMMICH_CPUSET" "$encoder_log" ||
+       ! grep -Fxq "Encoder CPU quota (NanoCPUs): 0" "$encoder_log"; then
+        echo "::error::The requested encoder CPU partition was not verified"
+        status=1
+    fi
 fi
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.

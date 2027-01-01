@@ -26,6 +26,7 @@ jobs:
         env:
           PRELOAD_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[preload-only]') }}
           ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
+          LIVE_ISOLATION_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-isolation-check]') }}
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
           V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
@@ -40,9 +41,9 @@ jobs:
               {"mode":"candidate","codec":"h264","resolution":1080,"feature":"controls_auto_hide","segment_interval":0},
               {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
               {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
-              {"mode":"live","codec":"h264","resolution":480,"feature":"playback_stress","segment_interval":0},
-              {"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress","segment_interval":0},
-              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0},
+              {"mode":"live","codec":"h264","resolution":480,"feature":"playback_stress","segment_interval":0,"label":"encoder-isolated","isolate_encoder":true},
+              {"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress","segment_interval":0,"label":"encoder-isolated","isolate_encoder":true},
+              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0,"label":"encoder-isolated","isolate_encoder":true},
               {"mode":"paced","codec":"h264","resolution":720,"feature":"playback_cached_stress","segment_interval":1000},
               {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
               {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
@@ -67,6 +68,7 @@ jobs:
           matrix = json.loads(os.environ["FULL_MATRIX"])
           preload = os.environ["PRELOAD_ONLY"] == "true"
           compare = os.environ["ENCODER_COMPARE"] == "true"
+          isolation = os.environ["LIVE_ISOLATION_CHECK"] == "true"
           smoke = os.environ["V9_SMOKE"] == "true"
           repair = os.environ["V9_REPAIR"] == "true"
           final_check = os.environ["V9_FINAL_CHECK"] == "true"
@@ -75,14 +77,14 @@ jobs:
           scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
           portrait = os.environ["PORTRAIT_CHECK"] == "true"
           scrub_full = os.environ["SCRUB_FULL"] == "true"
-          assert sum((preload, compare, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
-          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
+          assert sum((preload, compare, isolation, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
+          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or isolation or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
           if scrub_full:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
                            and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
               matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"),
+                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
                   dict(paced, resolution=480, label="paced-480"),
                   dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
               ])
@@ -106,7 +108,7 @@ jobs:
                            and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
               matrix = [job for job in matrix if job["feature"] in pending]
               matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"),
+                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
                   dict(paced, resolution=480, label="paced-480"),
                   dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
               ])
@@ -116,23 +118,28 @@ jobs:
               matrix = [job for job in matrix if job["feature"] in failed_features
                         or (job["mode"] == "live" and job["resolution"] == 480)]
               live480 = next(job for job in matrix if job["mode"] == "live")
-              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"))
+              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False))
           elif smoke:
               matrix = [
                   job for job in matrix
                   if job["resolution"] == 1080 and (
                       job["feature"] == "playback_slideshow_preload"
-                      or (job["feature"] == "playback_stress" and not job.get("label"))
+                      or (job["feature"] == "playback_stress" and job.get("isolate_encoder"))
                       or job["feature"] == "regression-review"
                   )
               ]
           elif preload:
               matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
+          elif isolation:
+              matrix = [job for job in matrix if job.get("isolate_encoder")]
           elif compare:
+              # Deliberate same-host contention experiment, not the split NAS/TV topology.
+              # These assertions still fail the diagnostic run if shared CPU causes stalls.
               live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080)
               matrix = [
-                  dict(live, label="uncapped", cpu_limit="0"),
-                  dict(live, label="encoder-cpu-1_5", cpu_limit="1.5"),
+                  dict(live, label="uncapped-shared-host", cpu_limit="0", isolate_encoder=False),
+                  dict(live, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False),
+                  live,
               ]
           assert matrix, "No test jobs selected"
           print(f"Selected {len(matrix)} E2E jobs")
@@ -194,6 +201,7 @@ jobs:
           npm ci
           npm run typecheck
           npm run test:dry
+          python3 -m unittest discover -s support -p 'test_runner_cpu_partition.py'
 
       - name: Record candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
@@ -248,6 +256,16 @@ jobs:
             echo "::error::An emulator is already connected"
             exit 1
           fi
+
+      # The NAS and TV do not compete for CPU in production. Give the real software
+      # transcoder its own CPU subset here, leaving capacity for the virtual TV.
+      # No CPU time quota, codec, resolution, playback or segment assertions change.
+      - name: Reserve encoder CPUs without limiting video quality
+        if: matrix.isolate_encoder == true
+        run: |
+          cpuset=$(python3 e2e/support/runner_cpu_partition.py)
+          echo "E2E_IMMICH_CPUSET=$cpuset" >> "$GITHUB_ENV"
+          echo "Encoder CPU affinity: $cpuset; runner CPUs: $(nproc)"
 
       - name: Ensure FFmpeg is installed
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
