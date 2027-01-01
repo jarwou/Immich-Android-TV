@@ -9,6 +9,11 @@ permissions:
   contents: read
   actions: read
 
+env:
+  IMMICH_VERSION: v4.0.1
+  E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+  E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
+
 jobs:
   build:
     name: Build and verify version 9.0.0 candidate
@@ -27,6 +32,7 @@ jobs:
           PRELOAD_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[preload-only]') }}
           ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
           LIVE_ISOLATION_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-isolation-check]') }}
+          CI_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-ci-repair]') }}
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
           V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
@@ -69,6 +75,7 @@ jobs:
           preload = os.environ["PRELOAD_ONLY"] == "true"
           compare = os.environ["ENCODER_COMPARE"] == "true"
           isolation = os.environ["LIVE_ISOLATION_CHECK"] == "true"
+          ci_repair = os.environ["CI_REPAIR"] == "true"
           smoke = os.environ["V9_SMOKE"] == "true"
           repair = os.environ["V9_REPAIR"] == "true"
           final_check = os.environ["V9_FINAL_CHECK"] == "true"
@@ -77,8 +84,8 @@ jobs:
           scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
           portrait = os.environ["PORTRAIT_CHECK"] == "true"
           scrub_full = os.environ["SCRUB_FULL"] == "true"
-          assert sum((preload, compare, isolation, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
-          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or isolation or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
+          assert sum((preload, compare, isolation, ci_repair, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait)) <= 1, "Choose one diagnostic scope"
+          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or isolation or ci_repair or smoke or scrub or scrub_videos or portrait), "APK reuse is for unchanged application sources"
           if scrub_full:
               live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
               paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
@@ -130,6 +137,12 @@ jobs:
               ]
           elif preload:
               matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
+          elif ci_repair:
+              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
+              matrix = [job for job in matrix if job == live480
+                        or (job["mode"] == "prepared" and job["codec"] == "h264")
+                        or job["feature"] in {"performance", "large_album_library"}]
+              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5", isolate_encoder=False))
           elif isolation:
               matrix = [job for job in matrix if job.get("isolate_encoder")]
           elif compare:
@@ -201,7 +214,21 @@ jobs:
           npm ci
           npm run typecheck
           npm run test:dry
-          python3 -m unittest discover -s support -p 'test_runner_cpu_partition.py'
+          python3 -m unittest discover -s support -p 'test_*.py'
+          npx --no-install tsx --test support/playback_trace.test.ts
+
+      # Cache the same pinned server stack once rather than independently pulling
+      # the registry's layers for every shard. The emulator still starts fresh.
+      - name: Cache pinned Immich test images
+        id: server-images
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/immich-ci-images.tar
+          key: immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-${{ hashFiles('e2e/docker-compose.e2e.yml') }}
+      - name: Prepare server image cache
+        if: steps.server-images.outputs.cache-hit != 'true'
+        working-directory: e2e
+        run: bash ci-server-images.sh save "$RUNNER_TEMP/immich-ci-images.tar"
 
       - name: Record candidate APK checksum
         run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
@@ -232,9 +259,6 @@ jobs:
       E2E_STRESS_HEVC_60: ${{ matrix.hevc_60 || '0' }}
       E2E_HLS_SEGMENT_INTERVAL_MS: ${{ matrix.segment_interval }}
       E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
-      IMMICH_VERSION: v4.0.1
-      E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
-      E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
 
     steps:
       - name: Checkout repository
@@ -270,17 +294,14 @@ jobs:
       - name: Ensure FFmpeg is installed
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 
-      # Pull the shared test images before starting an emulator. Registry throttling
-      # is an infrastructure failure, not a playback assertion.
-      - name: Pull test server images with backoff
+      - name: Restore pinned Immich test images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/immich-ci-images.tar
+          key: immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-${{ hashFiles('e2e/docker-compose.e2e.yml') }}
+      - name: Load or individually pull the pinned server images
         working-directory: e2e
-        run: |
-          for delay in 0 15 30 60 120; do
-            sleep "$delay"
-            if docker compose -f docker-compose.e2e.yml pull; then exit 0; fi
-          done
-          echo "::error::Unable to pull the isolated test server images"
-          exit 1
+        run: bash ci-server-images.sh load "$RUNNER_TEMP/immich-ci-images.tar"
 
       - name: Enable KVM
         run: |

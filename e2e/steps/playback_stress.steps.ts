@@ -5,6 +5,7 @@ import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
 import { byTagMatching, dpadSelect, eventually } from '@giejay/android-e2e-runner/ui'
 import { captureScreenPixels } from '../support/screen_pixels.js'
+import { measurePlaybackWindow, parsePlaybackWindow } from '../support/playback_trace.js'
 import { seedPlaybackStressAlbum } from '../support/playback_stress_fixture.js'
 import type { ImmichWorld } from '../support/world.js'
 
@@ -83,36 +84,42 @@ When('I switch to the other stress clip', { timeout: 120_000 }, async () => {
   log(`Clip transition took ${Math.round(performance.now() - start)} ms including remote selection`)
 })
 
-Then('the stress clip moves smoothly for eight seconds', { timeout: 90_000 }, async function (this: ImmichWorld) {
-  // A raw screencap on the software GPU can itself interfere with video rendering.
-  // Measure uninterrupted playback using only lightweight timeline reads.
-  const beforeFrame = movingFrameSignature()
-  const samples: Array<{ wallMs: number; mediaMs: number }> = []
-  const start = performance.now()
-  do {
-    const mediaMs = await positionMs()
-    const wallMs = performance.now() - start
-    samples.push({ wallMs, mediaMs })
-    await browser.pause(500)
-  } while (performance.now() - start < SAMPLE_WINDOW_MS || samples.length < 4)
-  const first = samples[0]
-  const last = samples.at(-1)!
-  const rate = (last.mediaMs - first.mediaMs) / (last.wallMs - first.wallMs)
-  let lastMovement = first.wallMs
-  let longestStall = 0
-  for (const [index, sample] of samples.entries()) {
-    if (index > 0 && sample.mediaMs > samples[index - 1].mediaMs) lastMovement = sample.wallMs
-    else longestStall = Math.max(longestStall, sample.wallMs - lastMovement)
+async function capturePlaybackWindow() {
+  const udid = process.env.E2E_UDID || undefined
+  const id = String(Date.now())
+  adb(udid, 'shell', 'setprop', 'log.tag.VideoStressTrace', 'DEBUG')
+  try {
+    adb(udid, 'shell', 'log', '-p', 'i', '-t', 'VideoStressTrace', `begin-${id}`)
+    const start = performance.now()
+    // The existing controls ticks run every 500 ms; allow boundary ticks while requiring
+    // at least eight measured seconds. No accessibility reads compete with playback.
+    await browser.pause(SAMPLE_WINDOW_MS + 1500)
+    const hostElapsedMs = performance.now() - start
+    adb(udid, 'shell', 'log', '-p', 'i', '-t', 'VideoStressTrace', `end-${id}`)
+    const samples = parsePlaybackWindow(adb(udid, 'logcat', '-d', '-s', 'VideoStressTrace:D'), id)
+    return { samples, hostElapsedMs }
+  } finally {
+    adb(udid, 'shell', 'setprop', 'log.tag.VideoStressTrace', 'INFO')
   }
+}
+
+Then('the stress clip moves smoothly for eight seconds', { timeout: 90_000 }, async function (this: ImmichWorld) {
+  // Check actual moving pixels before and after; do not capture during the measured window.
+  const beforeFrame = movingFrameSignature()
+  const { samples, hostElapsedMs } = await capturePlaybackWindow()
+  const { spanMs, rate, longestStall, maxSampleGap } = measurePlaybackWindow(samples)
   const afterFrame = movingFrameSignature()
   const distinctFrames = beforeFrame === afterFrame ? 1 : 2
-  const maxSampleGap = Math.max(...samples.slice(1).map((sample, index) => sample.wallMs - samples[index].wallMs))
   const profile = `${process.env.E2E_STRESS_MODE ?? 'live'}-${process.env.E2E_STRESS_CODEC}-${process.env.E2E_STRESS_RESOLUTION}`
   mkdirSync('reports/playback-stress', { recursive: true })
-  const output = { profile, durationMs: timeMs(await $(duration).getText()), rate, longestStall, maxSampleGap, distinctFrames, samples }
+  const output = { profile, durationMs: timeMs(await $(duration).getText()), rate, longestStall,
+    maxSampleGap, distinctFrames, spanMs, hostElapsedMs, samples }
   writeFileSync(`reports/playback-stress/${profile}-${Date.now()}.json`, JSON.stringify(output, null, 2))
   log(`STRESS RESULT ${JSON.stringify(output)}`)
-  // This is a coarse freeze/rate check, not a frame-accurate 60 fps benchmark.
+  assert.ok(spanMs >= SAMPLE_WINDOW_MS, `Measured only ${spanMs} ms of playback`)
+  assert.ok(Math.abs(hostElapsedMs - spanMs) <= 1500, 'Device and host measurement clocks disagreed')
+  assert.ok(maxSampleGap <= 2500, `Playback trace paused for ${Math.round(maxSampleGap)} ms`)
+  // Unchanged progress, freeze and real moving-frame acceptance.
   assert.ok(rate >= 0.8 && rate <= 1.2, `Playback advanced at ${rate.toFixed(2)}x rather than 1x`)
   assert.ok(longestStall <= 2_500, `Playback stalled for ${Math.round(longestStall)} ms`)
   assert.ok(distinctFrames === 2, 'The rendered video did not change between the two captures')

@@ -40,7 +40,9 @@ export async function seedPlaybackStressAlbum(
         '-c:a', 'aac', '-shortest', '-movflags', '+faststart', output,
       ], { timeout: 300_000 })
       log(`Generated moving ${scale} fixture: ${encoder}, ${clip.rate} fps, ${clip.duration}s`)
-      assetIds.push(await uploadVideo(output, new Date(Date.now() - index * 60_000), false, apiKey, immichUrl()))
+      // Fixture provisioning is not a playback timing assertion. Heavy synthetic clips can
+      // take longer to generate a preview on an emulator runner; still require the exact original.
+      assetIds.push(await uploadVideo(output, new Date(Date.now() - index * 60_000), false, apiKey, immichUrl(), 180_000))
     }
     const album = await api<{ id: string; albumName: string }>(
       immichUrl(), 'POST', '/albums', { albumName, assetIds }, apiKey,

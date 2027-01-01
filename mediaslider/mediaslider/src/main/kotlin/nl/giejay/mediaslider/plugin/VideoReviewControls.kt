@@ -99,6 +99,7 @@ internal class VideoReviewControls(
 
     fun update(views: ControlsBarViews) {
         val player = currentPlayer() ?: return
+        player.traceStressPlayback()
         val speed = player.reviewSpeed()
         val label = when (speed) {
             VideoReviewSpeed.NORMAL -> R.string.slider_speed_normal

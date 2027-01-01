@@ -123,6 +123,7 @@ export async function uploadVideo(
   expectTranscode: boolean,
   apiKey: string,
   baseUrl: string,
+  processingTimeoutMs = TRANSCODE_TIMEOUT_MS,
 ): Promise<string> {
   const original = readFileSync(path.resolve(FIXTURES_DIR, fixture))
   const timestamp = takenAt.toISOString()
@@ -133,7 +134,7 @@ export async function uploadVideo(
   form.append('fileModifiedAt', timestamp)
   form.append('assetData', new Blob([original], { type: 'video/mp4' }), path.basename(fixture))
   const { id } = await api<{ id: string }>(baseUrl, 'POST', '/assets', form, apiKey)
-  await waitForVideoProcessing(baseUrl, apiKey, id, original, expectTranscode)
+  await waitForVideoProcessing(baseUrl, apiKey, id, original, expectTranscode, processingTimeoutMs)
   return id
 }
 
@@ -143,9 +144,10 @@ async function waitForVideoProcessing(
   assetId: string,
   original: Buffer,
   expectTranscode: boolean,
+  processingTimeoutMs: number,
 ): Promise<void> {
   const headers = { 'x-api-key': apiKey }
-  const deadline = Date.now() + TRANSCODE_TIMEOUT_MS
+  const deadline = Date.now() + processingTimeoutMs
   let thumbnailStatus: number | undefined
   let playbackStatus: number | undefined
   while (Date.now() < deadline) {
@@ -164,7 +166,7 @@ async function waitForVideoProcessing(
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   throw new Error(
-    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${TRANSCODE_TIMEOUT_MS} ms` +
+    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${processingTimeoutMs} ms` +
     ` (preview HTTP ${thumbnailStatus ?? 'not requested'}, playback HTTP ${playbackStatus ?? 'not requested'})`,
   )
 }
