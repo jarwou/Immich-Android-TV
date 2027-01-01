@@ -178,10 +178,10 @@ class ExoPlayerView(
 
     @OptIn(UnstableApi::class)
     private fun finishFirstFrame(config: MediaSliderConfiguration) {
+        // A duplicate first-frame event must not interrupt the pending orientation decision.
+        if (landscapeProbe.isChecking) return
         val surface = playerView?.videoSurfaceView as? SurfaceView
-        if (probeLiveLandscapeRotation && presentation.canProbeLandscape() && surface != null &&
-            !landscapeProbe.isChecking
-        ) {
+        if (probeLiveLandscapeRotation && presentation.canProbeLandscape() && surface != null) {
             // Never cover a decoded frame with a still-empty poster while waiting for its pixels.
             if (poster.preview == null) revealRenderedFrame()
             val started = landscapeProbe.check(surface, { poster.preview }) { inverted ->
@@ -196,7 +196,7 @@ class ExoPlayerView(
             }
             if (started) return
         }
-        if (!landscapeProbe.isChecking) revealRenderedFrame()
+        revealRenderedFrame()
     }
 
     private fun revealRenderedFrame() {
