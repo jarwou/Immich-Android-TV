@@ -48,13 +48,14 @@ def select_matrix(environ):
     portrait = environ.get("PORTRAIT_CHECK") == "true"
     landscape = environ.get("LANDSCAPE_CHECK") == "true"
     quality = environ.get("VIDEO_QUALITY_CHECK") == "true"
+    legacy_live = environ.get("LEGACY_LIVE_CHECK") == "true"
     landscape_cold = environ.get("LANDSCAPE_COLD_CHECK") == "true"
     landscape_direct = environ.get("LANDSCAPE_DIRECT_CHECK") == "true"
     scrub_full = environ.get("SCRUB_FULL") == "true"
     encoder_baseline = environ.get("ENCODER_BASELINE") == "true"
     recorded_live_60 = environ.get("RECORDED_LIVE_60") == "true"
     gpu_backend_check = environ.get("GPU_BACKEND_CHECK") == "true"
-    assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait, landscape, landscape_cold, landscape_direct, quality, encoder_baseline, recorded_live_60, gpu_backend_check)) <= 1, "Choose one diagnostic scope"
+    assert sum((preload, compare, isolation, ci_repair, live_resource, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full, portrait, landscape, landscape_cold, landscape_direct, quality, legacy_live, encoder_baseline, recorded_live_60, gpu_backend_check)) <= 1, "Choose one diagnostic scope"
     # APK reuse is guarded by the actual build-input diff and checksum after checkout.
     if scrub_full:
         live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
@@ -68,6 +69,9 @@ def select_matrix(environ):
             dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
             dict(live1080, label="encoder-isolated-4k60-both-sources", hevc_60="1"),
         ])
+    elif legacy_live:
+        review = next(job for job in matrix if job["feature"] == "regression-review")
+        matrix = [dict(review, feature="regression-legacy-live", label="legacy-live-rendered-frame")]
     elif quality:
         review = next(job for job in matrix if job["feature"] == "regression-review")
         matrix = [dict(review, feature="landscape_quality", label="video-quality")]

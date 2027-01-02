@@ -140,15 +140,29 @@ When('I clear live video playback logs', () => {
   adb(process.env.E2E_UDID || undefined, 'logcat', '-c')
 })
 
-Then(/^live video playback (fell back|did not fall back) to normal playback$/, (expected: string) => {
-  const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
-  if (!logs.includes('Preparing live video stream')) {
-    throw new Error(`The player did not try an HLS stream:\n${logs}`)
+Then(/^live video playback (fell back|did not fall back) to normal playback$/, { timeout: 45_000 }, async (expected: string) => {
+  let logs = ''
+  const expectFallback = expected === 'fell back'
+  const fallbackMessage = 'Live video stream failed; falling back to normal playback'
+  try {
+    // A retained thumbnail can satisfy the pixel assertion before HLS even
+    // receives its first response. Wait for the decoder of the expected route.
+    await eventually(`HLS playback ${expected} with a decoded frame`, async () => {
+      logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+      const attempted = logs.indexOf('Preparing live video stream')
+      const fallback = logs.indexOf(fallbackMessage)
+      if (attempted < 0) return false
+      if (expectFallback) {
+        const direct = logs.indexOf('Preparing direct video', fallback)
+        return fallback > attempted && direct > fallback &&
+          logs.indexOf('Direct first frame in', direct) > direct
+      }
+      return fallback < 0 && logs.indexOf('Live first frame in', attempted) > attempted
+    }, 35_000)
+  } catch (error) {
+    throw new Error(`Expected HLS playback ${expected} to normal playback with a decoded frame:\n${logs}`, { cause: error })
   }
-  const fellBack = logs.includes('Live video stream failed; falling back to normal playback')
-  if (fellBack !== (expected === 'fell back')) {
-    throw new Error(`Expected HLS playback ${expected} to normal playback:\n${logs}`)
-  }
+  log(`Verified HLS playback ${expected}:\n${logs}`)
 })
 
 Then('the live player reports a {int} by {int} video', (width: number, height: number) => {
@@ -162,5 +176,12 @@ Then('the live player has rendered a first frame', { timeout: 45_000 }, async ()
   await eventually('the live decoder rendered a first frame', async () => {
     const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
     return logs.includes('Live first frame in')
+  }, 35_000)
+})
+
+Then('the direct player has rendered a first frame', { timeout: 45_000 }, async () => {
+  await eventually('the direct decoder rendered a first frame', async () => {
+    const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+    return logs.includes('Direct first frame in')
   }, 35_000)
 })

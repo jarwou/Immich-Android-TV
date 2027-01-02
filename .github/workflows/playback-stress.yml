@@ -24,9 +24,9 @@ jobs:
       ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
       RECORDED_LIVE_60: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[recorded-live-60]') }}
       GPU_BACKEND_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-backend-check]') }}
-      VERIFIED_V9_COMMIT: 3148b232fd567355c7bf97073febad7c270a1635
-      VERIFIED_V9_RUN_ID: "53233955459"
-      VERIFIED_V9_APK_SHA256: 6c13a0c56a8f2f2a290c94e94f24f9ff3ceee336f676f9ea6df96e7328282a9b
+      VERIFIED_V9_COMMIT: a439dbbc0577c4bc5ddc47452b2aa6327693f914
+      VERIFIED_V9_RUN_ID: "53252601589"
+      VERIFIED_V9_APK_SHA256: ef429f1b0e3582747d9506dafdf9d8ee8950ddcb68f47e67db1337b8c13f2b0d
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
       max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
@@ -51,6 +51,7 @@ jobs:
           PORTRAIT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[portrait-check]') }}
           LANDSCAPE_DIRECT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-direct-check]') }}
           VIDEO_QUALITY_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[video-quality-check]') }}
+          LEGACY_LIVE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[legacy-live-check]') }}
           LANDSCAPE_COLD_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-cold-check]') }}
           LANDSCAPE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}

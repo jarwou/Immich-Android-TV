@@ -12,8 +12,8 @@ Feature: Live video playback
     And I press the "back" key 3 times
     And I clear live video playback logs
     And I open the slideshow from album "Vertical Live Fallback"
-    Then the vertical video plays upright with blue above orange
-    And live video playback fell back to normal playback
+    Then live video playback fell back to normal playback
+    And the vertical video plays upright with blue above orange
 
   Scenario: Play a video using Immich real-time HLS transcoding
     Given the Immich test server has live video enabled
@@ -28,7 +28,8 @@ Feature: Live video playback
     And I press the "back" key 3 times
     And I clear live video playback logs
     And I open the slideshow from album "Vertical Live"
-    Then the vertical video plays upright with blue above orange
+    Then the live player has rendered a first frame
+    And the vertical video plays upright with blue above orange
     And live video playback did not fall back to normal playback
     And I press the "back" key 1 times
 
