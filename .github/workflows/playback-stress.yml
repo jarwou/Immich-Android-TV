@@ -83,6 +83,10 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
         if: env.REUSE_V9_APK != 'true'
+        with:
+          # Keep the candidate's dependency cache warm, rather than using a fresh
+          # Gradle User Home (the default for a non-default branch) on every build.
+          cache-read-only: ${{ github.ref_name != github.event.repository.default_branch && github.ref != 'refs/heads/test/v9-videos-menu' }}
       - name: Prepare example configuration
         if: env.REUSE_V9_APK != 'true'
         run: |
@@ -91,7 +95,26 @@ jobs:
           cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
       - name: Build optimised APK, unit tests and static analysis
         if: env.REUSE_V9_APK != 'true'
-        run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log=$(mktemp)
+          trap 'rm -f "$build_log"' EXIT
+          run_build() {
+            ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+          }
+          if run_build 2>&1 | tee "$build_log"; then
+            exit 0
+          fi
+          # Retry only the observed Maven Central rate limit, on this same runner
+          # so successfully downloaded dependencies and build outputs are retained.
+          if grep -Eq "Could not GET 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429 from server" "$build_log"; then
+            echo "::warning::Maven Central rate limited a dependency. Retrying all build and verification tasks once after 60s."
+            sleep 60
+            run_build
+          else
+            exit 1
+          fi
       - name: Set up Node for test preflight
         uses: actions/setup-node@v4
         with:
