@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { After, Given, Then, When } from '@cucumber/cucumber'
 import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
@@ -57,11 +57,14 @@ Given('the Immich server has album {string} with native original {string} reject
 )
 
 When('I select video quality {string}', { timeout: 40_000 }, async (label: string) => {
-  // Album viewer centre can be reserved for play/pause; Down always opens the transport bar.
-  await pressKey(Key.Down)
+  // The feature uses the same controls-opening step and timeout as the verified scrubbing suite.
+  const output = 'reports/diagnostics'
+  mkdirSync(output, { recursive: true })
+  const mode = label.startsWith('Auto') ? 'auto' : 'original'
+  captureScreenPixels().savePng(`${output}/quality-toolbar-${mode}.png`)
+  writeFileSync(`${output}/quality-toolbar-${mode}.xml`, await browser.getPageSource())
   await dpadSelect(byTagMatching('.*:id/slider_ctrl_quality'))
-  mkdirSync('reports/diagnostics', { recursive: true })
-  captureScreenPixels().savePng('reports/diagnostics/video-quality-menu.png')
+  captureScreenPixels().savePng(`${output}/quality-dialog-${mode}.png`)
   // The platform dialog exposes its actual selectable labels to the remote.
   const option = 'android=new UiSelector().text(' + JSON.stringify(label) + ')'
   adb(process.env.E2E_UDID || undefined, 'logcat', '-c')

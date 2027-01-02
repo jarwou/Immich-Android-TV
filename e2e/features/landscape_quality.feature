@@ -8,12 +8,18 @@ Feature: Explicit video quality and safe Auto fallback
     And I toggle "settings_category_VIEW"
     And I toggle "pref_row_view_slideshow"
     And I toggle "pref_row_view_slideshow_display"
-    And I toggle "pref_row_slider_live_video"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    Then "pref_row_slider_auto_hide_controls" shows "30 seconds"
+    When I toggle "pref_row_slider_live_video"
     And I press the "back" key 3 times
     And I clear live video playback logs
     And I open the slideshow from album "Native Fallback"
     Then the live player has rendered a first frame
-    When I select video quality "Auto (prefer native 4K)"
+    When I open the slideshow controls bar
+    And I select video quality "Auto (prefer native 4K)"
     Then the native attempt falls back to rendered 1080p HLS
     And the labelled landscape video "normal" renders upright moving frames
 
@@ -30,11 +36,17 @@ Feature: Explicit video quality and safe Auto fallback
     And I toggle "settings_category_VIEW"
     And I toggle "pref_row_view_slideshow"
     And I toggle "pref_row_view_slideshow_display"
-    And I toggle "pref_row_slider_live_video"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    Then "pref_row_slider_auto_hide_controls" shows "30 seconds"
+    When I toggle "pref_row_slider_live_video"
     And I press the "back" key 3 times
     And I clear live video playback logs
     And I open the slideshow from album "Native Quality"
     Then the live player has rendered a first frame
-    When I select video quality "Original"
+    When I open the slideshow controls bar
+    And I select video quality "Original"
     Then the selected original decodes at 3840 by 2160
     And the labelled landscape video "normal" renders upright moving frames
