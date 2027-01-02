@@ -344,13 +344,19 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
     const observed = new Map<string, LandscapeOrientation>()
     const started = Date.now()
     let screenshotCount = 0
+    const coldSamples = new Map<string, number>()
     try {
       await eventually('both red and green markers on actual landscape video frames', async () => {
         const screen = captureScreenPixels()
         const orientation = landscapeOrientation(screen)
-        if (mode === 'startup-switch-delayed' && !(destinationCyan ? hasCyanLandscapeTop(screen) : hasBlueLandscapeTop(screen))) return false
         const marker = landscapeMarker(screen)
         screenshotCount++
+        if (mode === 'startup-switch-delayed') {
+          const destination = destinationCyan ? hasCyanLandscapeTop(screen) : hasBlueLandscapeTop(screen)
+          const sample = `${destination ? 'destination' : 'other'}:${orientation}:${marker}`
+          coldSamples.set(sample, (coldSamples.get(sample) ?? 0) + 1)
+          if (!destination) return false
+        }
         if (mode.startsWith('direct-')) {
           log(`LANDSCAPE ROTATION ${mode} sample #${screenshotCount} at +${Date.now() - started}ms: ${marker}, ${orientation}`)
         }
@@ -364,6 +370,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
       }, 70_000)
     } finally {
       log(`LANDSCAPE ROTATION ${mode} rendered evidence: ${JSON.stringify([...observed])}; ${screenshotCount} samples`)
+      if (mode === 'startup-switch-delayed') log(`COLD SWITCH sample counts: ${JSON.stringify([...coldSamples])}`)
       const startup = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D', 'LandscapeRotation:D')
       log(startup.split('\n').filter(line => /Selected visible|frame comparison|LandscapeRotation|first frame in|Direct state|Direct video size/.test(line)).join('\n'))
     }

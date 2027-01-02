@@ -17,7 +17,7 @@ function ffmpeg(args: string[]): void {
 }
 
 /** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
-function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean, topColour = 'blue', fps = 60, hdr = false): string {
+function createOriginal(dir: string, rotated: boolean, width: number, height: number, wideMarkers: boolean, topColour = 'blue', fps = 60, hdr = false): string {
   const stored = path.join(dir, 'stored.mp4')
   const original = path.join(dir, 'source.mp4')
   const filters = [
@@ -25,12 +25,12 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
     'drawtext=text=TOP:fontcolor=white:fontsize=120:x=80:y=80',
     'drawtext=text=BOTTOM:fontcolor=white:fontsize=120:x=w-tw-80:y=h-th-80',
     'drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=red:t=fill',
-    // Wide green intervals on direct controls rule out a one-second sampling alias.
-    `drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=lime:t=fill:enable='gte(t,${direct ? 4 : 1})'`,
+    // Wide marker intervals avoid sampling alias and allow UI checks before frame capture.
+    `drawbox=x=iw*0.3:y=ih*0.44:w=iw*0.4:h=ih*0.12:color=lime:t=fill:enable='gte(t,${wideMarkers ? 4 : 1})'`,
     ...(rotated ? ['hflip', 'vflip'] : []),
   ]
   ffmpeg([
-    '-f', 'lavfi', '-i', `color=c=${topColour}:s=${width}x${height}:r=${fps}:d=${direct ? 8 : 2}`,
+    '-f', 'lavfi', '-i', `color=c=${topColour}:s=${width}x${height}:r=${fps}:d=${wideMarkers ? 8 : 2}`,
     '-vf', filters.join(','), '-c:v', hdr ? 'libx265' : 'libx264', '-preset', 'ultrafast', '-threads', '4',
     ...(hdr ? [
       '-x265-params', 'pools=2:frame-threads=2:log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc',
@@ -40,7 +40,7 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   ])
   // Stream-copy the pattern so the entire 16-second clip retains the source frame rate.
   ffmpeg([
-    '-stream_loop', direct ? '1' : '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
+    '-stream_loop', wideMarkers ? '1' : '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
     '-c', 'copy', '-t', '16', '-movflags', '+faststart', original,
   ])
   if (hdr) verifyHdrSource(original)
@@ -53,7 +53,7 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   assert.equal(probe.marker, 'red')
   if (!rotated) assert.equal(probe.cyanTop, topColour === 'cyan')
   log(`LANDSCAPE ROTATION source: ${JSON.stringify(probe)}`)
-  if (direct) {
+  if (wideMarkers) {
     for (const [position, marker] of [[0.5, 'red'], [4.5, 'green'], [8.5, 'red'], [12.5, 'green']] as const) {
       const frame = inspectLandscapeVideo(original, position)
       assert.equal(frame.marker, marker, `Stored source marker at ${position}s`)
@@ -184,6 +184,23 @@ function setStartupDelay(hls: CachedAsset, delayMs: number): void {
   hls.availabilityMs = new Map([...hls.files.keys()].map(name => [name, /\.(mp4|m4s)$/.test(name) ? delayMs : 0]))
 }
 
+/** Verify each marker interval in the actual fragments delivered by the cold-switch proxy. */
+function verifyColdSwitchMarkers(dir: string, hls: CachedAsset, cyan: boolean): void {
+  const init = [...hls.files.entries()].find(([name]) => name.endsWith('/init.mp4'))?.[1]
+  assert.ok(init, 'Cold-switch init segment is required')
+  const fragment = path.join(dir, 'switch-fragment.mp4')
+  for (const [index, marker] of ['red', 'red', 'green', 'green', 'red', 'red', 'green', 'green'].entries()) {
+    const segment = [...hls.files.entries()].find(([name]) => name.endsWith(`/seg_${index}.m4s`))?.[1]
+    assert.ok(segment, `Missing cold-switch media segment ${index}`)
+    writeFileSync(fragment, Buffer.concat([init.bytes, segment.bytes]))
+    const probe = inspectLandscapeVideo(fragment)
+    assert.equal(probe.marker, marker, `Cold-switch segment ${index} must contain its intended marker`)
+    assert.equal(probe.pixels, 'upright')
+    assert.equal(probe.cyanTop, cyan)
+    log(`COLD SWITCH fixture segment ${index}: ${probe.marker}, ${probe.pixels}, cyan=${probe.cyanTop}`)
+  }
+}
+
 /** Distinct clips with independent cold-start clocks, regardless of viewer ordering. */
 export async function seedLandscapeSwitchAlbum(albumName: string, apiKey: string,
   mode: 'normal' | 'quality-native-30' = 'normal'):
@@ -195,11 +212,14 @@ Promise<{ album: SeededAlbum; clips: Array<{ hls: CachedAsset; cyan: boolean }> 
     const takenAt = Date.now()
     for (const [index, colour] of ['blue', 'cyan'].entries()) {
       const native = mode === 'quality-native-30'
-      const original = createOriginal(dir, false, 3840, 2160, native, colour, native ? 30 : 60)
+      // Cold transitions perform several remote/UI checks after first frame; give both
+      // markers four-second windows, just like the native quality control.
+      const original = createOriginal(dir, false, 3840, 2160, true, colour, native ? 30 : 60)
       const id = await uploadVideo(original, new Date(takenAt - index * 60_000), false, apiKey, immichUrl(), 180_000)
       const hls = prepareHls(dir, original, id, mode)
       const hlsProbe = inspectHls(dir, hls, mode)
       assert.equal(hlsProbe.cyanTop, index === 1)
+      if (!native) verifyColdSwitchMarkers(dir, hls, index === 1)
       const response = await fetch(`${immichUrl()}/api/assets/${id}/thumbnail?size=preview`, {
         headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(20_000),
       })
