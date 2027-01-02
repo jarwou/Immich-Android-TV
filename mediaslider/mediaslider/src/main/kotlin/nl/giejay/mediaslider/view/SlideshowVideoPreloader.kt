@@ -60,9 +60,12 @@ internal class SlideshowVideoPreloader(
     private fun schedule(controller: MediaSliderController, config: MediaSliderConfiguration) {
         session = Session(controller, config)
         handler.removeCallbacks(check)
-        if (!controller.slideShowPlaying || config.videoQuality.selected == VideoQuality.AUTO ||
-            config.videoQuality.selected == VideoQuality.ORIGINAL ||
-            (config.videoQuality.selected == null && !config.playback.preferLiveVideo)) {
+        val liveMode = when (config.videoQuality.selected) {
+            VideoQuality.AUTO, VideoQuality.ORIGINAL -> false
+            VideoQuality.LIVE -> true
+            null -> config.playback.preferLiveVideo
+        }
+        if (!controller.slideShowPlaying || !liveMode) {
             cancel()
         } else {
             Timber.tag(PRELOAD_TAG).d("Scheduling adjacent preload index=%d", controller.currentSlideIndex())
@@ -100,7 +103,9 @@ internal class SlideshowVideoPreloader(
         pages.markPrepared(SlideshowVideoPage(destination.index, view, true))
         player.playWhenReady = false
         Timber.tag(PRELOAD_TAG).d("Preloading adjacent clip index=%d", destination.index)
-        view.prepareVideo(destination.item.mainItem, session.config.playback, dataSourceFactory(), session.config.videoQuality)
+        view.prepareVideo(
+            destination.item.mainItem, session.config.playback, dataSourceFactory(), session.config.videoQuality,
+        )
     }
 
     private fun currentIsBuffered(session: Session, index: Int): Boolean {

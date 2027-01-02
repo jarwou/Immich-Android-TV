@@ -294,16 +294,19 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     private fun changeVideoQuality(quality: VideoQuality) {
         val index = mPager.currentItem
-        val item = config.items.getOrNull(index)?.takeIf { it.mainItem.qualitySources != null } ?: return
-        val view = mPager.videoPageAt(index) ?: return
-        val player = view.getPlayer() ?: return
+        val item = config.items.getOrNull(index)?.takeIf { it.mainItem.qualitySources != null }
+        val view = mPager.videoPageAt(index)
+        val player = view?.getPlayer()
+        if (item == null || view == null || player == null) return
         if (config.videoQuality.selected == quality) return
         val position = player.currentPosition.coerceAtLeast(0L)
         val playWhenReady = player.playWhenReady
         videoPreloader.cancel()
         config.videoQuality.select(quality)
-        view.restartSelectionTiming()
-        videoPreloader.pages.activate(index, view, config.videoQuality.allowsLivePreload(item.mainItem, config.playback.preferLiveVideo))
+        view.startupFrames.restartTiming()
+        videoPreloader.pages.activate(
+            index, view, config.videoQuality.allowsLivePreload(item.mainItem, config.playback.preferLiveVideo),
+        )
         view.prepareVideo(item.mainItem, config.playback, defaultExoFactory, config.videoQuality, position)
         player.playWhenReady = playWhenReady
         controller.configureController(item, index)

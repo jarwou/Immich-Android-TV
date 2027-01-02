@@ -68,8 +68,8 @@ internal class VideoPlaybackSource {
 
     @OptIn(UnstableApi::class)
     fun tryFallback(error: PlaybackException?, reason: String, beforeFallback: () -> Unit): Boolean {
-        val session = playback ?: return false
-        if (remaining.isEmpty()) return false
+        val session = playback
+        if (session == null || remaining.isEmpty()) return false
         if (isAutoNative) session.quality.markNativeFailed(session.itemId)
         if (isLive) {
             liveVideoFailed = true

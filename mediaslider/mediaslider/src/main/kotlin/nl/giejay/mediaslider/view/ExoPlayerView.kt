@@ -1,7 +1,6 @@
 package nl.giejay.mediaslider.view
 
 import android.content.Context
-import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.SurfaceView
 import android.view.TextureView
@@ -56,15 +55,14 @@ class ExoPlayerView(
     var videoSurface: VideoSurface? = null
         private set
     private var awaitingFirstFrame = false
-    private var renderedFrame = false
-    private var selectionStartMs: Long? = null
     private val landscapeProbe = LiveLandscapeFrameProbe()
+    internal val startupFrames = VideoStartupFrames(landscapeProbe::reset)
     private val nativeWatchdog = NativeStartupWatchdog()
     internal var playbackActive = false
         set(value) {
             if (field == value) return
             field = value
-            selectionStartMs = if (value) SystemClock.elapsedRealtime() else null
+            startupFrames.setActive(value)
             if (!value) landscapeProbe.cancelPending()
             updateNativeWatchdog()
         }
@@ -73,9 +71,7 @@ class ExoPlayerView(
         LayoutInflater.from(context).inflate(R.layout.video_item, this, true)
         surfaceContainer = findViewById(R.id.video_surface_container)
         poster = VideoStartupPoster(findViewById(R.id.video_poster), findViewById(R.id.video_loading)) {
-            selectionStartMs?.let {
-                Timber.tag("VideoStartup").d("Selected visible poster in %d ms", SystemClock.elapsedRealtime() - it)
-            }
+            startupFrames.reportPoster()
         }
         presentation = VideoPresentation(
             surfaceContainer = surfaceContainer,
@@ -107,7 +103,7 @@ class ExoPlayerView(
         player?.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 // Also called without tracks when the player is reset; the next stream decides then.
-                if (tracks.isEmpty) resetFrameProbe()
+                if (tracks.isEmpty) startupFrames.reset()
                 presentation.onTracksChanged(tracks) { showOn(it, config) }
                 tracks.reportVideoCapabilities()
                 if (videoPlayback.isAutoNative && tracks.hasUnsupportedNativeVideo()) {
@@ -154,7 +150,7 @@ class ExoPlayerView(
             override fun onRenderedFirstFrame() {
                 nativeWatchdog.cancel()
                 videoPlayback.onRenderedFirstFrame()
-                renderedFrame = true
+                startupFrames.renderedFrame = true
                 awaitingFirstFrame = false
                 if (playbackActive) finishFirstFrame(config) else if (!probeLiveLandscapeRotation) poster.hide()
             }
@@ -183,7 +179,7 @@ class ExoPlayerView(
     ) {
         val current = player ?: return
         nativeWatchdog.cancel()
-        resetFrameProbe()
+        startupFrames.reset()
         awaitingFirstFrame = true
         if (poster.preview == null) poster.load(item.thumbnailUrl) else {
             poster.show()
@@ -198,27 +194,24 @@ class ExoPlayerView(
         updateNativeWatchdog()
     }
 
-    internal fun restartSelectionTiming() {
-        selectionStartMs = SystemClock.elapsedRealtime()
-    }
-
     private fun fallback(config: MediaSliderConfiguration, error: PlaybackException?, reason: String): Boolean {
         return videoPlayback.tryFallback(error, reason) {
             nativeWatchdog.cancel()
             presentation.onTracksChanged(Tracks.EMPTY) { showOn(it, config) }
-            resetFrameProbe()
+            startupFrames.reset()
             awaitingFirstFrame = true
             poster.show()
         }
     }
 
     private fun updateNativeWatchdog() {
-        val waiting = playbackActive && videoPlayback.isAutoNative && videoPlayback.canFallback &&
-            !renderedFrame && player?.playWhenReady == true
+        val nativeWaiting = videoPlayback.isAutoNative && videoPlayback.canFallback && !startupFrames.renderedFrame
+        val waiting = playbackActive && nativeWaiting && player?.playWhenReady == true
         nativeWatchdog.update(waiting) {
-            if (playbackActive && videoPlayback.isAutoNative && !renderedFrame && player?.playWhenReady == true) {
+            val stillWaitingForFrame = videoPlayback.isAutoNative && !startupFrames.renderedFrame
+            if (playbackActive && stillWaitingForFrame && player?.playWhenReady == true) {
                 videoPlayback.tryFallback(null, "no rendered native frame") {
-                    resetFrameProbe()
+                    startupFrames.reset()
                     awaitingFirstFrame = true
                     poster.show()
                 }
@@ -230,7 +223,7 @@ class ExoPlayerView(
     internal fun onActivated(config: MediaSliderConfiguration) {
         poster.reportIfVisible()
         updateNativeWatchdog()
-        if (renderedFrame) finishFirstFrame(config)
+        if (startupFrames.renderedFrame) finishFirstFrame(config)
     }
 
     @OptIn(UnstableApi::class)
@@ -240,33 +233,20 @@ class ExoPlayerView(
         val surface = playerView?.videoSurfaceView as? SurfaceView
         if (probeLiveLandscapeRotation && presentation.canProbeLandscape() && surface != null) {
             // Never cover a decoded frame with a still-empty poster while waiting for its pixels.
-            if (poster.preview == null) revealRenderedFrame()
+            if (poster.preview == null) startupFrames.reveal(poster)
             val started = landscapeProbe.check(surface, { poster.preview }) { inverted ->
                 if (inverted && playbackActive && presentation.canProbeLandscape()) {
-                    renderedFrame = false
+                    startupFrames.renderedFrame = false
                     awaitingFirstFrame = true
                     poster.show()
                     presentation.confirmLandscapeHalfTurn { showOn(it, config) }
                 } else {
-                    revealRenderedFrame()
+                    startupFrames.reveal(poster)
                 }
             }
             if (started) return
         }
-        revealRenderedFrame()
-    }
-
-    private fun revealRenderedFrame() {
-        poster.hide()
-        selectionStartMs?.let {
-            Timber.tag("VideoStartup").d("Selected visible decoded frame in %d ms", SystemClock.elapsedRealtime() - it)
-        }
-        selectionStartMs = null
-    }
-
-    private fun resetFrameProbe() {
-        landscapeProbe.reset()
-        renderedFrame = false
+        startupFrames.reveal(poster)
     }
 
     private fun showOn(surface: VideoSurface, config: MediaSliderConfiguration) {
@@ -285,7 +265,7 @@ class ExoPlayerView(
     }
 
     internal fun clearPoster() {
-        resetFrameProbe()
+        startupFrames.reset()
         poster.clear()
         awaitingFirstFrame = false
     }

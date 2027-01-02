@@ -1,10 +1,6 @@
 package nl.giejay.mediaslider.plugin
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -12,12 +8,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.zeuskartik.mediaslider.R
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.config.VideoScrubSpeed
-import timber.log.Timber
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.overlay.SliderStyle
@@ -297,15 +291,9 @@ class ControlsOverlayPlugin(
             currentController?.toggleMute()
             rescheduleAutoHide()
         }
-        v.qualityButton.setOnClickListener {
-            autoHide?.cancel()
-            videoQualityButton.show(v, currentConfig, currentItem?.mainItem, { quality ->
-                videoReviewControls.finishScrub()
-                currentController?.selectVideoQuality(quality)
-            }, ::rescheduleAutoHide)
-        }
+        wireQualityButton(v)
         v.externalPlayerButton.setOnClickListener {
-            openInExternalPlayer(v.externalPlayerButton.context)
+            openInExternalPlayer(v.externalPlayerButton.context, currentItem)
         }
         v.intervalButton.setOnClickListener {
             val current = currentConfig?.playback?.interval ?: ControlsIntervalCycler.PRESETS.first()
@@ -339,6 +327,16 @@ class ControlsOverlayPlugin(
         }
         wireReviewActions(v)
         videoReviewControls.bind(v, allowSeekBarPlayPause = callbacks.openOnCenterKey)
+    }
+
+    private fun wireQualityButton(v: ControlsBarViews) {
+        v.qualityButton.setOnClickListener {
+            autoHide?.cancel()
+            videoQualityButton.show(v, currentConfig, currentItem?.mainItem, { quality ->
+                videoReviewControls.finishScrub()
+                currentController?.selectVideoQuality(quality)
+            }, ::rescheduleAutoHide)
+        }
     }
 
     private fun wireReviewActions(v: ControlsBarViews) {
@@ -438,19 +436,6 @@ class ControlsOverlayPlugin(
         views?.let {
             videoReviewControls.update(it)
             videoQualityButton.update(it, currentConfig, currentItem?.mainItem, currentController?.currentPlayer)
-        }
-    }
-
-    private fun openInExternalPlayer(context: Context) {
-        val url = currentItem?.url ?: return
-        Timber.tag("VideoPlaybackSource").d("External player route=%s", if (url == currentItem?.mainItem?.qualitySources?.original) "ORIGINAL" else "SERVER")
-        val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(url), "video/*") }
-        val chooser = Intent.createChooser(intent, context.getString(R.string.open_in_external_player))
-        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(chooser)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.no_external_player_found, Toast.LENGTH_SHORT).show()
         }
     }
 
