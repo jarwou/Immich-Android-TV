@@ -30,6 +30,7 @@ jobs:
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
       max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
+      candidate_apk_sha256: ${{ steps.candidate_apk.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -220,7 +221,13 @@ jobs:
           retention-days: 3
 
       - name: Record candidate APK checksum
-        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
+        id: candidate_apk
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk
+          sha256sum "$apk"
+          checksum=$(sha256sum "$apk" | cut -d ' ' -f 1)
+          echo "sha256=$checksum" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: immich-tv-v9-preload-candidate
@@ -330,8 +337,14 @@ jobs:
           name: immich-tv-v9-preload-candidate
           path: app/build/outputs/apk/optimizedTest
 
-      - name: Record downloaded candidate APK checksum
-        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
+      - name: Verify downloaded candidate APK checksum
+        env:
+          EXPECTED_APK_SHA256: ${{ needs.build.outputs.candidate_apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_APK_SHA256" app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk | sha256sum --check
+          sha256sum app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk
 
       - name: Download the exact independently captured HLS bytes
         if: matrix.recorded_hls == true
