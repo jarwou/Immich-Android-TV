@@ -3,7 +3,9 @@ package nl.giejay.android.tv.immich.settings.prefs
 import com.google.common.truth.Truth.assertThat
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.screensaver.ScreenSaverType
+import nl.giejay.android.tv.immich.shared.prefs.BuildIdentityPref
 import nl.giejay.android.tv.immich.shared.prefs.DebugPrefScreen
+import nl.giejay.android.tv.immich.shared.prefs.formatBuildIdentity
 import nl.giejay.android.tv.immich.shared.prefs.FakeAppPreferences
 import nl.giejay.android.tv.immich.shared.prefs.SCREENSAVER_ALBUMS
 import nl.giejay.android.tv.immich.shared.prefs.SCREENSAVER_INCLUDE_VIDEOS
@@ -82,6 +84,16 @@ class PrefRowMapperTest {
         val userId = rows(DebugPrefScreen.toSections(prefs)).single { it.key == "user_id" } as PrefRow.Action
 
         assertThat(userId.value).isEqualTo("user-123")
+    }
+
+    @Test
+    fun showsCompiledBuildIdentityWithoutReadingAStoredPreference() {
+        val prefs = FakeAppPreferences(mapOf(BuildIdentityPref.key() to "incorrect"))
+        val row = rows(DebugPrefScreen.toSections(prefs)).first() as PrefRow.Action
+        assertThat(row.key).isEqualTo("build_identity")
+        assertThat(row.value).isEqualTo(BuildIdentityPref.value)
+        assertThat(formatBuildIdentity("9.0.0", 169, "abcdef1234567890")).isEqualTo("9.0.0 (169) · abcdef123456")
+        assertThat(formatBuildIdentity("9.0.0", 169, "local")).isEqualTo("9.0.0 (169) · local")
     }
 
     @Test

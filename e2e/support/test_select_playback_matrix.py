@@ -27,9 +27,10 @@ class PlaybackMatrixTests(unittest.TestCase):
             self.assertEqual(job["codec"], "h264")
             self.assertEqual(job["gpu"], "swangle")
 
-    def test_landscape_diagnostic_uses_one_candidate_at_1080p(self):
+    def test_landscape_diagnostic_also_checks_build_identity_serially(self):
         matrix = select_matrix({"LANDSCAPE_CHECK": "true"})
-        self.assertEqual(len(matrix), 1)
+        self.assertEqual(len(matrix), 2)
+        self.assertEqual(matrix[1]["feature"], "settings_navigation")
         self.assertEqual(matrix[0]["mode"], "candidate")
         self.assertEqual(matrix[0]["feature"], "landscape_rotation")
         self.assertEqual(matrix[0]["resolution"], 1080)

@@ -13,6 +13,19 @@ plugins {
     alias libs.plugins.roborazzi
 }
 
+// Use the checked-out source commit, not the CI run number or current remote branch.
+def buildCommit = "local"
+try {
+    def revision = providers.exec {
+        workingDir rootProject.projectDir
+        commandLine "git", "rev-parse", "HEAD"
+        ignoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    if (revision ==~ /[0-9a-f]{40}/) buildCommit = revision
+} catch (Exception ignored) {
+    // Source archives without Git can still be built without inventing a commit.
+}
+
 android {
     compileSdk = 37
     defaultConfig {
@@ -21,6 +34,7 @@ android {
         targetSdkVersion 37
         versionCode 169
         versionName "9.0.0"
+        buildConfigField "String", "SOURCE_COMMIT", "\"${buildCommit}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         testOptions.unitTests.includeAndroidResources = true

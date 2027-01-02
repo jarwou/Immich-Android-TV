@@ -104,3 +104,16 @@ Feature: D-pad navigation in the settings hub
     Then "nav_item_SETTINGS" has focus
     When I press the "back" key
     Then "nav_item_TIMELINE" has focus
+
+  Scenario: Advanced settings identifies the installed build without changing preferences
+    Given the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_DEBUG"
+    And I toggle "pref_row_build_identity"
+    Then "pref_row_build_identity" has focus
+    And the installed candidate build identity is shown
+    When I press the "center" key
+    Then "pref_row_build_identity" has focus
+    And the installed candidate build identity is shown
+    When I press the "down" key
+    Then "pref_row_debug_mode" has focus

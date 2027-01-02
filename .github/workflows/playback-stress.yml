@@ -31,6 +31,7 @@ jobs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
       max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
       candidate_apk_sha256: ${{ steps.candidate_apk.outputs.sha256 }}
+      candidate_build_commit: ${{ steps.candidate_apk.outputs.source_commit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,6 +129,7 @@ jobs:
         working-directory: e2e
         env:
           E2E_OPTIMIZED: '1'
+      E2E_APK_BUILD_SHA: ${{ needs.build.outputs.candidate_build_commit }}
           E2E_RUN_SLOW: '1'
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -228,6 +230,10 @@ jobs:
           sha256sum "$apk"
           checksum=$(sha256sum "$apk" | cut -d ' ' -f 1)
           echo "sha256=$checksum" >> "$GITHUB_OUTPUT"
+          source_commit=$(git rev-parse HEAD)
+          if [[ "$REUSE_V9_APK" == true ]]; then source_commit="$VERIFIED_V9_COMMIT"; fi
+          [[ "$source_commit" =~ ^[a-f0-9]{40}$ ]]
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: immich-tv-v9-preload-candidate

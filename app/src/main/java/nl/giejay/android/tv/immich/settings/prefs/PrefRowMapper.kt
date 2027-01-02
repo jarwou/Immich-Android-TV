@@ -3,6 +3,7 @@ package nl.giejay.android.tv.immich.settings.prefs
 import nl.giejay.android.tv.immich.shared.prefs.ActionPref
 import nl.giejay.android.tv.immich.shared.prefs.AppPreferences
 import nl.giejay.android.tv.immich.shared.prefs.BooleanPref
+import nl.giejay.android.tv.immich.shared.prefs.BuildIdentityPref
 import nl.giejay.android.tv.immich.shared.prefs.EnumByTitlePref
 import nl.giejay.android.tv.immich.shared.prefs.EnumPref
 import nl.giejay.android.tv.immich.shared.prefs.EnumWithTitle
@@ -65,6 +66,7 @@ private fun Pref<*, *, *>.toRow(preferences: AppPreferences, expandedKey: String
             key, titleRes, summaryRes, preferences.get(this), SEEKBAR_MIN, SEEKBAR_MAX, SEEKBAR_STEP,
         )
         is ScreenLinkPref -> PrefRow.Link(key, titleRes, summaryRes, target())
+        BuildIdentityPref -> PrefRow.Action(key, titleRes, summaryRes, BuildIdentityPref.value)
         is ActionPref -> PrefRow.Action(key, titleRes, summaryRes, preferences.get(this))
         is StringSetPref -> PrefRow.Selection(key, titleRes, summaryRes, preferences.get(this).size)
         // Not edited in the settings hub: server credentials live in the sign-in flow, JSON prefs in

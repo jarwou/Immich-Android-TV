@@ -677,4 +677,5 @@
     <string name="review_album_saved">Dans l’album : %1$s</string>
     <string name="hold_scrub_speed">Vitesse de déplacement par appui long</string>
     <string name="hold_scrub_speed_desc">Vitesse lors du maintien de la touche gauche ou droite de déplacement vidéo, indépendante de la vitesse de lecture.</string>
+    <string name="build_identity">Version / build</string>
 </resources>

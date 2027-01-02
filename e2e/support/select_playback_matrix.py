@@ -79,6 +79,8 @@ def select_matrix(environ):
         review = next(job for job in matrix if job["feature"] == "regression-review")
         feature = "landscape_direct" if landscape_direct else "landscape_rotation_cold" if landscape_cold else "landscape_rotation"
         matrix = [dict(review, feature=feature, label=feature.replace("_", "-") + "-diagnostic")]
+        if landscape:
+            matrix.append(dict(review, feature="settings_navigation", label="build-identity"))
     elif portrait:
         review = next(job for job in matrix if job["feature"] == "regression-review")
         matrix = [dict(review, feature="regression-portrait", label="portrait-rotation")]

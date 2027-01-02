@@ -31,6 +31,12 @@ Feature: Landscape 180-degree rotation on phone footage
       | server-normal |
       | server-180    |
       | lost          |
+      | hdr-lost      |
+      | hdr-retained  |
+      | hdr-baked     |
+      | hdr-normal    |
+      | server-hdr-180 |
+      | server-hdr-normal |
 
   Scenario: Show the clip preview while cold 4K-to-1080p media is unavailable
     Given the Immich test server has 1080p live video enabled without offline transcoding

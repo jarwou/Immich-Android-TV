@@ -17,7 +17,7 @@ const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
 const seededSwitchClips = new WeakMap<ImmichWorld, LandscapeClip[]>()
 const switchStreams = new WeakMap<ImmichWorld, [string, string]>()
 const switchDestinationCyan = new WeakMap<ImmichWorld, boolean>()
-const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'quality-native-30', 'startup-delayed', 'startup-switch-delayed']
+const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'quality-native-30', 'startup-delayed', 'startup-switch-delayed', 'hdr-lost', 'hdr-retained', 'hdr-baked', 'hdr-normal', 'server-hdr-180', 'server-hdr-normal']
 
 Given('the Immich server has album {string} with landscape rotation case {string}',
   { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, mode: string) {
@@ -370,7 +370,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
     assert.ok([...observed.values()].every(value => value === 'upright'),
       `Landscape ${mode} displayed upside-down video: ${JSON.stringify([...observed])}`)
     const diagnostics = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'LandscapeRotation:D', 'VideoStartup:D')
-    if (mode === 'lost') {
+    if (mode === 'lost' || mode === 'hdr-lost') {
       assert.ok(diagnostics.includes('halfTurn=true'), 'Lost matrix requires guarded decoded-pixel evidence')
     }
     if (mode === 'startup-delayed' || mode === 'startup-switch-delayed') {

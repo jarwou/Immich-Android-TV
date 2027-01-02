@@ -678,4 +678,5 @@
     <string name="review_album_saved">En el álbum: %1$s</string>
     <string name="hold_scrub_speed">Velocidad de búsqueda al mantener pulsado</string>
     <string name="hold_scrub_speed_desc">Velocidad al mantener pulsado el botón de búsqueda izquierdo o derecho, independiente de la velocidad de reproducción.</string>
+    <string name="build_identity">Versión / compilación</string>
 </resources>

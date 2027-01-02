@@ -10,14 +10,14 @@ import { api, immichUrl, type SeededAlbum } from './immich.js'
 import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
 import { seedVideoAlbum, uploadVideo } from './videos.js'
 
-export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'quality-native-30' | 'startup-delayed'
+export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'quality-native-30' | 'startup-delayed' | 'hdr-lost' | 'hdr-retained' | 'hdr-baked' | 'hdr-normal' | 'server-hdr-180' | 'server-hdr-normal'
 
 function ffmpeg(args: string[]): void {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: 180_000 })
 }
 
 /** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
-function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean, topColour = 'blue', fps = 60): string {
+function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean, topColour = 'blue', fps = 60, hdr = false): string {
   const stored = path.join(dir, 'stored.mp4')
   const original = path.join(dir, 'source.mp4')
   const filters = [
@@ -31,14 +31,19 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   ]
   ffmpeg([
     '-f', 'lavfi', '-i', `color=c=${topColour}:s=${width}x${height}:r=${fps}:d=${direct ? 8 : 2}`,
-    '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '4',
-    '-pix_fmt', 'yuv420p', '-g', '120', '-movflags', '+faststart', stored,
+    '-vf', filters.join(','), '-c:v', hdr ? 'libx265' : 'libx264', '-preset', 'ultrafast', '-threads', '4',
+    ...(hdr ? [
+      '-x265-params', 'pools=2:frame-threads=2:log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc',
+      '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc',
+    ] : []),
+    '-pix_fmt', hdr ? 'yuv420p10le' : 'yuv420p', '-g', String(fps * 2), '-movflags', '+faststart', stored,
   ])
   // Stream-copy the pattern so the entire 16-second clip retains the source frame rate.
   ffmpeg([
     '-stream_loop', direct ? '1' : '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
     '-c', 'copy', '-t', '16', '-movflags', '+faststart', original,
   ])
+  if (hdr) verifyHdrSource(original)
   const probe = inspectLandscapeVideo(original)
   assert.equal(probe.width, width)
   assert.equal(probe.height, height)
@@ -59,18 +64,37 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   return original
 }
 
+function verifyHdrSource(file: string): void {
+  const probe = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=codec_name,profile,pix_fmt,color_primaries,color_transfer,color_space',
+    '-of', 'json', file,
+  ], { encoding: 'utf8', timeout: 20_000 })).streams[0]
+  assert.equal(probe.codec_name, 'hevc')
+  assert.equal(probe.profile, 'Main 10')
+  assert.equal(probe.pix_fmt, 'yuv420p10le')
+  assert.equal(probe.color_primaries, 'bt2020')
+  assert.equal(probe.color_transfer, 'arib-std-b67')
+  assert.equal(probe.color_space, 'bt2020nc')
+}
+
+const lostMatrix = (mode: LandscapeMode) => mode === 'lost' || mode === 'hdr-lost'
+const retainedMatrix = (mode: LandscapeMode) => mode === 'retained' || mode === 'hdr-retained'
+
 /** Create the exact three ambiguous stream cases without changing any app metadata. */
 function prepareHls(dir: string, original: string, assetId: string, mode: LandscapeMode): CachedAsset {
   const scaled = path.join(dir, 'scaled.mp4')
   const playlist = path.join(dir, 'playlist.m3u8')
+  const hdr = mode.startsWith('hdr-')
+  const toneMap = 'zscale=matrixin=2020_ncl:transferin=arib-std-b67:primariesin=2020:transfer=linear:matrix=gbr:primaries=2020:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=primaries=709:transfer=709:matrix=709:range=limited,format=yuv420p'
   ffmpeg([
-    ...(mode === 'lost' || mode === 'retained' ? ['-noautorotate'] : []), '-i', original,
-    '-vf', 'scale=1920:1080', '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2',
-    '-pix_fmt', 'yuv420p', '-g', '120', '-sc_threshold', '0', '-movflags', '+faststart', scaled,
+    ...(lostMatrix(mode) || retainedMatrix(mode) ? ['-noautorotate'] : []), '-i', original,
+    '-vf', hdr ? 'scale=1920:1080,' + toneMap : 'scale=1920:1080', '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2',
+    '-pix_fmt', 'yuv420p', '-g', hdr ? '60' : '120', '-sc_threshold', '0', '-movflags', '+faststart', scaled,
   ])
   // Remux with a known matrix, rather than trusting encoder propagation.
   ffmpeg([
-    '-display_rotation:v:0', mode === 'retained' ? '180' : '0', '-i', scaled, '-c', 'copy',
+    '-display_rotation:v:0', retainedMatrix(mode) ? '180' : '0', '-i', scaled, '-c', 'copy',
     '-f', 'hls', '-hls_time', '2', '-hls_list_size', '0', '-hls_segment_type', 'fmp4',
     '-hls_segment_filename', path.join(dir, 'seg_%d.m4s'), playlist,
   ])
@@ -103,9 +127,9 @@ function inspectHls(dir: string, hls: CachedAsset, mode: LandscapeMode) {
   assert.equal(probe.height, 1080)
   assert.notEqual(probe.pixels, 'unknown', 'HLS first frame must contain the labelled source pattern')
   if (!mode.startsWith('server-')) {
-    assert.equal(probe.rotation, mode === 'retained' ? 180 : 0)
-    assert.equal(probe.pixels, mode === 'lost' || mode === 'retained' ? 'inverted' : 'upright')
-    assert.equal(probe.frameRate, mode === 'quality-native-30' ? '30/1' : '60/1')
+    assert.equal(probe.rotation, retainedMatrix(mode) ? 180 : 0)
+    assert.equal(probe.pixels, lostMatrix(mode) || retainedMatrix(mode) ? 'inverted' : 'upright')
+    assert.equal(probe.frameRate, mode === 'quality-native-30' || mode.startsWith('hdr-') ? '30/1' : '60/1')
   }
   return probe
 }
@@ -114,10 +138,11 @@ export async function seedLandscapeRotation(albumName: string, mode: LandscapeMo
 Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-rotation-'))
   try {
-    const rotated = !['normal', 'server-normal', 'startup-delayed', 'direct-normal', 'quality-native-30'].includes(mode)
+    const rotated = !['normal', 'server-normal', 'startup-delayed', 'direct-normal', 'quality-native-30', 'hdr-normal', 'server-hdr-normal'].includes(mode)
     const width = mode === 'direct-1080' ? 1920 : 3840
     const height = mode === 'direct-1080' ? 1080 : 2160
-    const original = createOriginal(dir, rotated, width, height, mode.startsWith('direct-') || mode === 'quality-native-30', 'blue', mode === 'quality-native-30' ? 30 : 60)
+    const hdr = mode.includes('hdr-')
+    const original = createOriginal(dir, rotated, width, height, mode.startsWith('direct-') || mode === 'quality-native-30', 'blue', hdr || mode === 'quality-native-30' ? 30 : 60, hdr)
     // Reuse the stress-fixture one-shot preview recovery for full-resolution landscape sources.
     // Immich must still serve the real generated preview and byte-identical original.
     const album = await seedVideoAlbum(albumName, original, false, apiKey, immichUrl(), 180_000)

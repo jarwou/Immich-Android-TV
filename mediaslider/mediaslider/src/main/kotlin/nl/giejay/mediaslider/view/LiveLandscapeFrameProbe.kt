@@ -20,8 +20,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.coroutines.resume
 
-private const val PROBE_WIDTH = 32
-private const val PROBE_HEIGHT = 18
 private const val PREVIEW_POLL_MS = 32L
 private const val PROBE_DEADLINE_MS = 1_800L
 
@@ -75,9 +73,11 @@ private suspend fun awaitPreviewPixels(preview: () -> BitmapDrawable?): IntArray
 private fun BitmapDrawable.probePixels(): IntArray? {
     val hardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE
     if (bitmap.isRecycled || hardware) return null
-    val sample = Bitmap.createBitmap(PROBE_WIDTH, PROBE_HEIGHT, Bitmap.Config.ARGB_8888)
+    val sample = Bitmap.createBitmap(LANDSCAPE_PROBE_WIDTH, LANDSCAPE_PROBE_HEIGHT, Bitmap.Config.ARGB_8888)
     return try {
-        Canvas(sample).drawBitmap(bitmap, null, Rect(0, 0, PROBE_WIDTH, PROBE_HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG))
+        Canvas(sample).drawBitmap(
+            bitmap, null, Rect(0, 0, LANDSCAPE_PROBE_WIDTH, LANDSCAPE_PROBE_HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG),
+        )
         sample.readProbePixels()
     } finally {
         sample.recycle()
@@ -89,7 +89,7 @@ private suspend fun captureFrame(surface: SurfaceView): IntArray? = suspendCance
         continuation.resume(null)
         return@suspendCancellableCoroutine
     }
-    val sample = Bitmap.createBitmap(PROBE_WIDTH, PROBE_HEIGHT, Bitmap.Config.ARGB_8888)
+    val sample = Bitmap.createBitmap(LANDSCAPE_PROBE_WIDTH, LANDSCAPE_PROBE_HEIGHT, Bitmap.Config.ARGB_8888)
     // PixelCopy owns the bitmap until the callback even if the page is cancelled in the meantime.
     try {
         PixelCopy.request(surface, sample, { status ->
@@ -105,6 +105,6 @@ private suspend fun captureFrame(surface: SurfaceView): IntArray? = suspendCance
     }
 }
 
-private fun Bitmap.readProbePixels(): IntArray = IntArray(PROBE_WIDTH * PROBE_HEIGHT).also {
-    getPixels(it, 0, PROBE_WIDTH, 0, 0, PROBE_WIDTH, PROBE_HEIGHT)
+private fun Bitmap.readProbePixels(): IntArray = IntArray(LANDSCAPE_PROBE_WIDTH * LANDSCAPE_PROBE_HEIGHT).also {
+    getPixels(it, 0, LANDSCAPE_PROBE_WIDTH, 0, 0, LANDSCAPE_PROBE_WIDTH, LANDSCAPE_PROBE_HEIGHT)
 }

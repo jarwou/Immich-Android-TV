@@ -19,6 +19,7 @@ internal data class LandscapeFrameEvidence(
     val asymmetry: Double,
     val uprightError: Double,
     val invertedError: Double,
+    val gradientMatch: LandscapeFrameMatch? = null,
 )
 
 /** A close match in either direction is evidence. A black, ambiguous or unrelated frame
@@ -35,7 +36,12 @@ internal fun compareLandscapeFrames(reference: IntArray, decoded: IntArray): Lan
         upright.isConfidentComparedWith(inverted) -> LandscapeFrameMatch.UPRIGHT
         else -> LandscapeFrameMatch.INCONCLUSIVE
     }
-    return LandscapeFrameEvidence(match, asymmetry, upright, inverted)
+    val gradientMatch = if (match == LandscapeFrameMatch.INCONCLUSIVE) {
+        compareLandscapeLumaGradients(reference, decoded)
+    } else {
+        null
+    }
+    return LandscapeFrameEvidence(gradientMatch ?: match, asymmetry, upright, inverted, gradientMatch)
 }
 
 private fun Double.isConfidentComparedWith(other: Double): Boolean =

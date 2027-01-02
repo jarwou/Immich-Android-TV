@@ -693,4 +693,5 @@
     <string name="review_album_saved">В альбоме: %1$s</string>
     <string name="hold_scrub_speed">Скорость перемотки при удержании</string>
     <string name="hold_scrub_speed_desc">Скорость при удержании левой или правой кнопки перемотки, независимо от скорости воспроизведения.</string>
+    <string name="build_identity">Версия / сборка</string>
 </resources>

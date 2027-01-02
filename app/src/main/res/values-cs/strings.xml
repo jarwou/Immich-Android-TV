@@ -702,4 +702,5 @@
     <string name="review_album_saved">V albu: %1$s</string>
     <string name="hold_scrub_speed">Rychlost posunu při podržení</string>
     <string name="hold_scrub_speed_desc">Rychlost při podržení levého nebo pravého tlačítka pro posun videa, nezávisle na rychlosti přehrávání.</string>
+    <string name="build_identity">Verze / sestavení</string>
 </resources>
