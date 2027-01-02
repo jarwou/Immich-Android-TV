@@ -129,7 +129,6 @@ jobs:
         working-directory: e2e
         env:
           E2E_OPTIMIZED: '1'
-      E2E_APK_BUILD_SHA: ${{ needs.build.outputs.candidate_build_commit }}
           E2E_RUN_SLOW: '1'
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -254,6 +253,7 @@ jobs:
         include: ${{ fromJSON(needs.build.outputs.test_matrix) }}
     env:
       E2E_OPTIMIZED: '1'
+      E2E_APK_BUILD_SHA: ${{ needs.build.outputs.candidate_build_commit }}
       E2E_RUN_SLOW: ${{ matrix.run_slow || '0' }}
       E2E_STRESS_MODE: ${{ matrix.mode }}
       E2E_STRESS_CODEC: ${{ matrix.codec }}
