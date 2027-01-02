@@ -394,7 +394,9 @@ class ControlsOverlayPlugin(
     private fun syncPlayPauseIcon() {
         val v = views ?: return
         val playing = currentController?.currentPlayer?.hasVideoPlaybackIntent() == true
-        val description = v.playPauseButton.context.getString(if (playing) R.string.media_pause else R.string.media_play)
+        val description = v.playPauseButton.context.getString(
+            if (playing) R.string.media_pause else R.string.media_play,
+        )
         if (v.playPauseButton.contentDescription != description) {
             v.playPauseIcon.setImageResource(if (playing) R.drawable.ic_slider_pause else R.drawable.ic_slider_play)
             v.playPauseButton.contentDescription = description
