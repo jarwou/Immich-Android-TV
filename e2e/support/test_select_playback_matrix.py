@@ -34,6 +34,14 @@ class PlaybackMatrixTests(unittest.TestCase):
         self.assertEqual(matrix[0]["feature"], "landscape_rotation")
         self.assertEqual(matrix[0]["resolution"], 1080)
 
+    def test_cold_switch_diagnostic_uses_one_candidate(self):
+        matrix = select_matrix({"LANDSCAPE_COLD_CHECK": "true"})
+        self.assertEqual(len(matrix), 1)
+        self.assertEqual(matrix[0]["feature"], "landscape_rotation_cold")
+        self.assertEqual(matrix[0]["resolution"], 1080)
+        with self.assertRaisesRegex(AssertionError, "Choose one diagnostic scope"):
+            select_matrix({"LANDSCAPE_COLD_CHECK": "true", "LANDSCAPE_CHECK": "true"})
+
     def test_direct_landscape_diagnostic_uses_one_candidate(self):
         matrix = select_matrix({"LANDSCAPE_DIRECT_CHECK": "true"})
         self.assertEqual(len(matrix), 1)
@@ -55,7 +63,7 @@ class PlaybackMatrixTests(unittest.TestCase):
         self.assertTrue(any(job["feature"] == "performance" for job in matrix))
 
     def test_every_scope_emits_one_serial_emulator_stream(self):
-        for scope in (None, "GPU_BACKEND_CHECK", "SCRUB_FULL", "RECORDED_LIVE_60", "LANDSCAPE_CHECK", "LANDSCAPE_DIRECT_CHECK"):
+        for scope in (None, "GPU_BACKEND_CHECK", "SCRUB_FULL", "RECORDED_LIVE_60", "LANDSCAPE_CHECK", "LANDSCAPE_DIRECT_CHECK", "LANDSCAPE_COLD_CHECK"):
             with self.subTest(scope=scope), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "output"
                 env = {"GITHUB_OUTPUT": str(path)}

@@ -9,7 +9,6 @@ import { captureAsset, type CachedAsset } from './cached_hls.js'
 import { api, immichUrl, type SeededAlbum } from './immich.js'
 import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
 import { seedVideoAlbum, uploadVideo } from './videos.js'
-import { orderedLandscapeClips } from './landscape_switch_order.js'
 
 export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'startup-delayed'
 
@@ -160,13 +159,13 @@ function setStartupDelay(hls: CachedAsset, delayMs: number): void {
   hls.availabilityMs = new Map([...hls.files.keys()].map(name => [name, /\.(mp4|m4s)$/.test(name) ? delayMs : 0]))
 }
 
-/** Two visibly distinct originals in the same album; only the next clip starts cold. */
+/** Distinct clips with independent cold-start clocks, regardless of viewer ordering. */
 export async function seedLandscapeSwitchAlbum(albumName: string, apiKey: string):
-Promise<{ album: SeededAlbum; streams: [CachedAsset, CachedAsset]; destinationCyan: boolean }> {
+Promise<{ album: SeededAlbum; clips: Array<{ hls: CachedAsset; cyan: boolean }> }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-switch-'))
   try {
     const assetIds: string[] = []
-    const clips: Array<{ id: string; hls: CachedAsset; cyan: boolean }> = []
+    const clips: Array<{ hls: CachedAsset; cyan: boolean }> = []
     const takenAt = Date.now()
     for (const [index, colour] of ['blue', 'cyan'].entries()) {
       const original = createOriginal(dir, false, 3840, 2160, false, colour)
@@ -184,26 +183,13 @@ Promise<{ album: SeededAlbum; streams: [CachedAsset, CachedAsset]; destinationCy
       assert.equal(previewProbe.cyanTop, index === 1, 'The actual Immich preview must match its clip')
       assert.equal(previewProbe.pixels, 'upright')
       assetIds.push(id)
-      clips.push({ id, hls, cyan: index === 1 })
+      setStartupDelay(hls, 10_000)
+      clips.push({ hls, cyan: index === 1 })
     }
     const album = await api<{ id: string; albumName: string }>(
       immichUrl(), 'POST', '/albums', { albumName, assetIds }, apiKey,
     )
-    // Match ApiClient.listAssetsFromAlbum's default descending metadata search.
-    // File metadata may override upload timestamps, so upload order is not reliable.
-    const found = await api<{ assets: { items: Array<{ id: string }> } }>(
-      immichUrl(), 'POST', '/search/metadata',
-      { page: 1, size: 100, albumIds: [album.id], order: 'desc', withExif: true }, apiKey,
-    )
-    const [first, second] = orderedLandscapeClips(clips, found.assets.items.map(asset => asset.id))
-    setStartupDelay(first.hls, 0)
-    setStartupDelay(second.hls, 10_000)
-    log(`COLD SWITCH search order: first=${first.id} cyan=${first.cyan}, second=${second.id} cyan=${second.cyan}`)
-    return {
-      album: { id: album.id, name: album.albumName, assetIds },
-      streams: [first.hls, second.hls],
-      destinationCyan: second.cyan,
-    }
+    return { album: { id: album.id, name: album.albumName, assetIds }, clips }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

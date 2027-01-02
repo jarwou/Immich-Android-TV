@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
 
-/** The album search order, not upload order, determines which clip starts cold. */
-export function orderedLandscapeClips<T extends { id: string }>(clips: readonly T[], ids: readonly string[]): [T, T] {
-  assert.equal(clips.length, 2, 'Expected exactly two distinct landscape fixtures')
-  assert.equal(ids.length, 2, 'Expected exactly two assets from album search')
-  assert.notEqual(ids[0], ids[1], 'Album search returned duplicate assets')
-  const first = clips.find(clip => clip.id === ids[0])
-  const second = clips.find(clip => clip.id === ids[1])
-  assert.ok(first && second, 'Album search did not return the two seeded fixtures')
-  return [first, second]
+export type LandscapeClip = { path: string; cyan: boolean }
+
+/** Identify the actual selected clip using media traffic, not API or upload order. */
+export function identifyColdLandscapeSwitch(clips: readonly LandscapeClip[], hits: ReadonlyMap<string, number>,
+  requested: ReadonlySet<string>): [LandscapeClip, LandscapeClip] {
+  assert.equal(clips.length, 2, 'Expected exactly two seeded landscape clips')
+  assert.notEqual(clips[0].path, clips[1].path, 'Expected distinct HLS paths')
+  assert.notEqual(clips[0].cyan, clips[1].cyan, 'Expected distinct clip colours')
+  const active = clips.filter(clip => (hits.get(clip.path) ?? 0) > 0)
+  assert.equal(active.length, 1, 'Exactly one clip must have received HLS media')
+  const first = active[0]
+  const destination = clips.find(clip => clip.path !== first.path)!
+  assert.ok(requested.has(first.path), 'The active clip must have requested its own stream')
+  assert.ok(!requested.has(destination.path), 'Destination must not have requested HLS before selection')
+  return [first, destination]
 }

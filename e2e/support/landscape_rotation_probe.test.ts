@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { hasBlueLandscapeTop, hasCyanLandscapeTop, landscapeMarker, landscapeOrientation } from './landscape_rotation_probe.js'
-import { orderedLandscapeClips } from './landscape_switch_order.js'
+import { identifyColdLandscapeSwitch } from './landscape_switch_order.js'
 import type { Rgb, ScreenPixels } from './screen_pixels.js'
 
 const BLUE = { r: 0, g: 0, b: 255 }
@@ -44,10 +44,11 @@ test('blue and cyan clips cannot be mistaken for one another', () => {
   assert.equal(hasCyanLandscapeTop(mixed), false)
 })
 
-test('cold destination follows actual album order rather than upload order', () => {
-  const clips = [{ id: 'blue', cyan: false }, { id: 'cyan', cyan: true }]
-  assert.deepEqual(orderedLandscapeClips(clips, ['cyan', 'blue']), [clips[1], clips[0]])
-  assert.deepEqual(orderedLandscapeClips(clips, ['blue', 'cyan']), clips)
-  assert.throws(() => orderedLandscapeClips(clips, ['blue', 'blue']), /duplicate/)
-  assert.throws(() => orderedLandscapeClips(clips, ['blue', 'other']), /seeded fixtures/)
+test('cold destination follows actual media traffic in either viewer order', () => {
+  const clips = [{ path: 'blue', cyan: false }, { path: 'cyan', cyan: true }]
+  assert.deepEqual(identifyColdLandscapeSwitch(clips, new Map([['cyan', 4], ['blue', 0]]), new Set(['cyan'])), [clips[1], clips[0]])
+  assert.deepEqual(identifyColdLandscapeSwitch(clips, new Map([['blue', 6], ['cyan', 0]]), new Set(['blue'])), clips)
+  assert.throws(() => identifyColdLandscapeSwitch(clips, new Map(), new Set()), /Exactly one/)
+  assert.throws(() => identifyColdLandscapeSwitch(clips, new Map([['blue', 4], ['cyan', 1]]), new Set(['blue', 'cyan'])), /Exactly one/)
+  assert.throws(() => identifyColdLandscapeSwitch(clips, new Map([['blue', 4], ['cyan', 0]]), new Set(['blue', 'cyan'])), /before selection/)
 })

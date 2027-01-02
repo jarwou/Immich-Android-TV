@@ -50,6 +50,7 @@ jobs:
           SCRUB_VIDEOS_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-videos-check]') }}
           PORTRAIT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[portrait-check]') }}
           LANDSCAPE_DIRECT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-direct-check]') }}
+          LANDSCAPE_COLD_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-cold-check]') }}
           LANDSCAPE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}
         run: python3 e2e/support/select_playback_matrix.py

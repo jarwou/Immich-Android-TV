@@ -6,8 +6,8 @@ import test from 'node:test'
 import { startPreparedHlsProxy, type RecordedAsset } from './cached_hls.js'
 import { readRecordedHls, writeRecordedHls } from './recorded_hls.js'
 
-function asset(): RecordedAsset {
-  const basePath = '/api/assets/producer/video/stream/'
+function asset(id = 'producer'): RecordedAsset {
+  const basePath = `/api/assets/${id}/video/stream/`
   const sessionPath = basePath + '12345678-1234-1234-1234-123456789abc'
   const master = basePath + 'main.m3u8'
   const segment = sessionPath + '/8/seg_0.m4s'
@@ -61,6 +61,32 @@ test('replays measured response availability instead of serving the entire strea
     assert.ok(performance.now() - start >= 120, 'Segment was delivered earlier than its recorded time')
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from([0, 255, 1, 128]))
     assert.equal(proxy.segmentHits.get(source.basePath), 1)
+  } finally {
+    await proxy.close()
+  }
+})
+
+test('tracks the first HLS GET before media and starts each clip clock independently', async () => {
+  const first = asset('first')
+  const second = asset('second')
+  const proxy = await startPreparedHlsProxy('http://127.0.0.1:1', [first, second], 0, true)
+  try {
+    const base = 'http://127.0.0.1:' + proxy.port
+    assert.equal((await fetch(base + first.basePath + 'main.m3u8')).status, 200)
+    assert.deepEqual([...proxy.requestedAssets], [first.basePath])
+    assert.equal(proxy.segmentHits.get(first.basePath), 0)
+    assert.equal((await fetch(base + first.sessionPath + '/8/seg_0.m4s')).status, 200)
+    assert.equal(proxy.segmentHits.get(first.basePath), 1)
+    assert.equal(proxy.segmentHits.get(second.basePath), 0)
+    assert.ok(!proxy.requestedAssets.has(second.basePath))
+    const started = performance.now()
+    assert.equal((await fetch(base + second.basePath + 'main.m3u8')).status, 200)
+    assert.ok(proxy.requestedAssets.has(second.basePath))
+    assert.equal(proxy.segmentHits.get(second.basePath), 0)
+    assert.equal((await fetch(base + second.sessionPath + '/8/seg_0.m4s')).status, 200)
+    assert.ok(performance.now() - started >= 120, 'Second stream clock must start on its own request')
+    assert.equal((await fetch(base + second.sessionPath, { method: 'DELETE' })).status, 204)
+    assert.ok(proxy.requestedAssets.has(second.basePath), 'Closing the session must not hide prior traffic')
   } finally {
     await proxy.close()
   }

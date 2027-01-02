@@ -98,6 +98,7 @@ function serveCached(req: IncomingMessage, res: ServerResponse, file: CachedResp
 export type CachedHlsProxy = {
   port: number
   segmentHits: Map<string, number>
+  requestedAssets: ReadonlySet<string>
   close: () => Promise<void>
 }
 
@@ -113,6 +114,7 @@ export async function startPreparedHlsProxy(
   serverUrl: string, assets: CachedAsset[], segmentIntervalMs = 0, replayRecordedTiming = false,
 ): Promise<CachedHlsProxy> {
   const segmentHits = new Map(assets.map(asset => [asset.basePath, 0]))
+  const requestedAssets = new Set<string>()
   assert.ok(Number.isFinite(segmentIntervalMs) && segmentIntervalMs >= 0, 'Invalid segment interval')
   if (replayRecordedTiming) {
     assert.ok(assets.every(asset => [...asset.files.keys()].every(name => {
@@ -142,8 +144,9 @@ export async function startPreparedHlsProxy(
         res.writeHead(404).end()
         return
       }
-      if (req.method === 'GET' && !sessionStarts.has(asset.basePath)) {
-        sessionStarts.set(asset.basePath, performance.now())
+      if (req.method === 'GET') {
+        requestedAssets.add(asset.basePath)
+        if (!sessionStarts.has(asset.basePath)) sessionStarts.set(asset.basePath, performance.now())
       }
       const segment = /\/seg_(\d+)\.m4s$/.exec(url.pathname)
       const readyIndex = segment ? Number(segment[1]) + 1 : url.pathname.endsWith('/init.mp4') ? 1 : 0
@@ -183,6 +186,7 @@ export async function startPreparedHlsProxy(
   return {
     port: address.port,
     segmentHits,
+    requestedAssets,
     close: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve())
       server.closeAllConnections()

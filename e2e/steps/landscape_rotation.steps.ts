@@ -10,9 +10,11 @@ import { deviceServerUrl, immichUrl } from '../support/immich.js'
 import { seedLandscapeRotation, seedLandscapeSwitchAlbum, type LandscapeMode } from '../support/landscape_hls_fixture.js'
 import { hasBlueLandscapeTop, hasCyanLandscapeTop, landscapeMarker, landscapeOrientation, type LandscapeOrientation } from '../support/landscape_rotation_probe.js'
 import { captureScreenPixels, type CapturedScreenPixels } from '../support/screen_pixels.js'
+import { identifyColdLandscapeSwitch, type LandscapeClip } from '../support/landscape_switch_order.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
+const seededSwitchClips = new WeakMap<ImmichWorld, LandscapeClip[]>()
 const switchStreams = new WeakMap<ImmichWorld, [string, string]>()
 const switchDestinationCyan = new WeakMap<ImmichWorld, boolean>()
 const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'startup-delayed', 'startup-switch-delayed']
@@ -37,22 +39,24 @@ async function installProxy(world: ImmichWorld, streams: CachedAsset[], recorded
 
 Given('the Immich server has album {string} with a cold next landscape clip',
   { timeout: 600_000 }, async function (this: ImmichWorld, albumName: string) {
-    const { album, streams, destinationCyan } = await seedLandscapeSwitchAlbum(albumName, this.requireApiKey())
+    const { album, clips } = await seedLandscapeSwitchAlbum(albumName, this.requireApiKey())
     this.seededAlbums.push(album)
-    switchStreams.set(this, [streams[0].basePath, streams[1].basePath])
-    switchDestinationCyan.set(this, destinationCyan)
-    await installProxy(this, streams, true)
+    seededSwitchClips.set(this, clips.map(clip => ({ path: clip.hls.basePath, cyan: clip.cyan })))
+    await installProxy(this, clips.map(clip => clip.hls), true)
   },
 )
 
 When('I select the cold next landscape clip', { timeout: 20_000 }, async function (this: ImmichWorld) {
-  const streams = switchStreams.get(this)
+  const clips = seededSwitchClips.get(this)
   const proxy = proxies.get(this)
-  assert.ok(streams && proxy, 'Expected the two-clip test proxy')
-  log(`COLD SWITCH: expected first=${streams[0]}, second=${streams[1]}, segment hits=${JSON.stringify([...proxy.segmentHits])}`)
-  assert.ok((proxy.segmentHits.get(streams[0]) ?? 0) > 0, 'The first clip must have decoded HLS')
-  const destinationCyan = switchDestinationCyan.get(this)
-  assert.notEqual(destinationCyan, undefined, 'Expected destination colour')
+  assert.ok(clips && proxy, 'Expected the two-clip test proxy')
+  log(`COLD SWITCH: seeded=${JSON.stringify(clips)}, segment hits=${JSON.stringify([...proxy.segmentHits])}, requests=${JSON.stringify([...proxy.requestedAssets])}`)
+  const [first, destination] = identifyColdLandscapeSwitch(clips, proxy.segmentHits, proxy.requestedAssets)
+  const streams: [string, string] = [first.path, destination.path]
+  const destinationCyan = destination.cyan
+  switchStreams.set(this, streams)
+  switchDestinationCyan.set(this, destinationCyan)
+  log(`COLD SWITCH: actual first=${first.path}, cold destination=${destination.path}`)
   await eventually('first clip has replaced its preview with decoded video', async () => {
     const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
     if (!logs.includes('Selected visible decoded frame in')) return false
@@ -60,6 +64,7 @@ When('I select the cold next landscape clip', { timeout: 20_000 }, async functio
     return landscapeOrientation(first) === 'upright' && (destinationCyan ? hasBlueLandscapeTop(first) : hasCyanLandscapeTop(first))
   }, 8_000)
   assert.equal(proxy.segmentHits.get(streams[1]), 0, 'The destination must not have media cached')
+  assert.ok(!proxy.requestedAssets.has(streams[1]), 'The destination must not have started its HLS clock')
   const preload = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'SlideshowPreload:D')
   assert.ok(!preload.includes('Preloading adjacent clip index=1'), 'Cold selection must not be a preloaded transition')
   // Start a fresh diagnostic window immediately before navigating with the actual remote key.
@@ -205,6 +210,7 @@ After(async function (this: ImmichWorld) {
     adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${new URL(immichUrl()).port}`)
   } finally {
     proxies.delete(this)
+    seededSwitchClips.delete(this)
     switchStreams.delete(this)
     switchDestinationCyan.delete(this)
     await proxy.close()
