@@ -47,6 +47,7 @@ When('I select the cold next landscape clip', { timeout: 20_000 }, async functio
   const streams = switchStreams.get(this)
   const proxy = proxies.get(this)
   assert.ok(streams && proxy, 'Expected the two-clip test proxy')
+  log(`COLD SWITCH: expected first=${streams[0]}, second=${streams[1]}, segment hits=${JSON.stringify([...proxy.segmentHits])}`)
   assert.ok((proxy.segmentHits.get(streams[0]) ?? 0) > 0, 'The first clip must have decoded HLS')
   await eventually('first blue clip has replaced its preview with decoded video', async () => {
     const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
@@ -167,7 +168,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
     } finally {
       log(`LANDSCAPE ROTATION ${mode} rendered evidence: ${JSON.stringify([...observed])}; ${screenshotCount} samples`)
       const startup = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D', 'LandscapeRotation:D')
-      log(startup.split('\n').filter(line => /Selected visible|frame comparison|first frame in|Direct state|Direct video size/.test(line)).join('\n'))
+      log(startup.split('\n').filter(line => /Selected visible|frame comparison|LandscapeRotation|first frame in|Direct state|Direct video size/.test(line)).join('\n'))
     }
     assert.ok([...observed.values()].every(value => value === 'upright'),
       `Landscape ${mode} displayed upside-down video: ${JSON.stringify([...observed])}`)

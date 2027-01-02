@@ -13,12 +13,14 @@ class LandscapeFrameComparisonTest {
 
     @Test
     fun lostMatrixIsConfirmedByReversedPixels() {
-        assertThat(confirmsInvertedLandscape(reference, reference.reversedArray())).isTrue()
+        assertThat(compareLandscapeFrames(reference, reference.reversedArray())?.match)
+            .isEqualTo(LandscapeFrameMatch.INVERTED)
     }
 
     @Test
     fun bakedAndNormalLandscapeRemainUnchanged() {
-        assertThat(confirmsInvertedLandscape(reference, reference.copyOf())).isFalse()
+        assertThat(compareLandscapeFrames(reference, reference.copyOf())?.match)
+            .isEqualTo(LandscapeFrameMatch.UPRIGHT)
     }
 
     @Test
@@ -27,19 +29,31 @@ class LandscapeFrameComparisonTest {
             it[0] = 0xf5a100
             it[5] = 0xff0000
         }
-        assertThat(confirmsInvertedLandscape(reference, decoded)).isTrue()
+        assertThat(compareLandscapeFrames(reference, decoded)?.match)
+            .isEqualTo(LandscapeFrameMatch.INVERTED)
     }
 
     @Test
     fun rejectsSimilarButUnrelatedFrameAndSymmetricPreview() {
         val unrelated = IntArray(reference.size) { 0x444444 }
-        assertThat(confirmsInvertedLandscape(reference, unrelated)).isFalse()
-        assertThat(confirmsInvertedLandscape(unrelated, unrelated.reversedArray())).isFalse()
+        assertThat(compareLandscapeFrames(reference, unrelated)?.match)
+            .isEqualTo(LandscapeFrameMatch.INCONCLUSIVE)
+        assertThat(compareLandscapeFrames(unrelated, unrelated.reversedArray())?.match)
+            .isEqualTo(LandscapeFrameMatch.INCONCLUSIVE)
+    }
+
+    @Test
+    fun blankFirstSampleDoesNotDecideOrientation() {
+        val blank = IntArray(reference.size)
+        assertThat(compareLandscapeFrames(reference, blank)?.match)
+            .isEqualTo(LandscapeFrameMatch.INCONCLUSIVE)
+        assertThat(compareLandscapeFrames(reference, reference.reversedArray())?.match)
+            .isEqualTo(LandscapeFrameMatch.INVERTED)
     }
 
     @Test
     fun rejectsEmptyOrMismatchedSamples() {
-        assertThat(confirmsInvertedLandscape(intArrayOf(), intArrayOf())).isFalse()
-        assertThat(confirmsInvertedLandscape(reference, intArrayOf(0))).isFalse()
+        assertThat(compareLandscapeFrames(intArrayOf(), intArrayOf())).isNull()
+        assertThat(compareLandscapeFrames(reference, intArrayOf(0))).isNull()
     }
 }

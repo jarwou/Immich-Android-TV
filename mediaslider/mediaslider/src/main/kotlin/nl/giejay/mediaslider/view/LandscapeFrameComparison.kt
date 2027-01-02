@@ -8,22 +8,38 @@ private const val GREEN_SHIFT = 8
 private const val CHANNEL_MASK = 255
 private const val RGB_CHANNELS = 3
 private const val MIN_ASYMMETRY = 0.14
-private const val MAX_INVERTED_ERROR = 0.09
+private const val MAX_MATCH_ERROR = 0.09
 private const val MIN_ERROR_MARGIN = 0.12
 private const val MAX_RELATIVE_ERROR = 0.45
 
-/** A deliberately conservative comparison: only a close match after 180 degrees is evidence.
- * Similar dimensions, an ambiguous scene or a radically different thumbnail prove nothing.
- * Both arrays contain the same tiny, tightly packed RGB grid, without UI overlays.
+internal enum class LandscapeFrameMatch { UPRIGHT, INVERTED, INCONCLUSIVE }
+
+internal data class LandscapeFrameEvidence(
+    val match: LandscapeFrameMatch,
+    val asymmetry: Double,
+    val uprightError: Double,
+    val invertedError: Double,
+)
+
+/** A close match in either direction is evidence. A black, ambiguous or unrelated frame
+ * is inconclusive, not proof that the video is already upright.
  */
-internal fun confirmsInvertedLandscape(reference: IntArray, decoded: IntArray): Boolean {
-    if (reference.isEmpty() || reference.size != decoded.size) return false
+internal fun compareLandscapeFrames(reference: IntArray, decoded: IntArray): LandscapeFrameEvidence? {
+    if (reference.isEmpty() || reference.size != decoded.size) return null
     val asymmetry = reference.meanPixelError(reference, inverted = true)
     val upright = reference.meanPixelError(decoded, inverted = false)
     val inverted = reference.meanPixelError(decoded, inverted = true)
-    return asymmetry >= MIN_ASYMMETRY && inverted <= MAX_INVERTED_ERROR &&
-        upright - inverted >= MIN_ERROR_MARGIN && inverted <= upright * MAX_RELATIVE_ERROR
+    val match = when {
+        asymmetry < MIN_ASYMMETRY -> LandscapeFrameMatch.INCONCLUSIVE
+        inverted.isConfidentComparedWith(upright) -> LandscapeFrameMatch.INVERTED
+        upright.isConfidentComparedWith(inverted) -> LandscapeFrameMatch.UPRIGHT
+        else -> LandscapeFrameMatch.INCONCLUSIVE
+    }
+    return LandscapeFrameEvidence(match, asymmetry, upright, inverted)
 }
+
+private fun Double.isConfidentComparedWith(other: Double): Boolean =
+    this <= MAX_MATCH_ERROR && other - this >= MIN_ERROR_MARGIN && this <= other * MAX_RELATIVE_ERROR
 
 private fun IntArray.meanPixelError(other: IntArray, inverted: Boolean): Double =
     indices.sumOf { index ->
