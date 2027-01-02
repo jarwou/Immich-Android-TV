@@ -57,8 +57,11 @@ Given('the Immich server has album {string} with native original {string} reject
 )
 
 When('I select video quality {string}', { timeout: 40_000 }, async (label: string) => {
-  await pressKey(Key.Center)
+  // Album viewer centre can be reserved for play/pause; Down always opens the transport bar.
+  await pressKey(Key.Down)
   await dpadSelect(byTagMatching('.*:id/slider_ctrl_quality'))
+  mkdirSync('reports/diagnostics', { recursive: true })
+  captureScreenPixels().savePng('reports/diagnostics/video-quality-menu.png')
   // The platform dialog exposes its actual selectable labels to the remote.
   const option = 'android=new UiSelector().text(' + JSON.stringify(label) + ')'
   adb(process.env.E2E_UDID || undefined, 'logcat', '-c')
