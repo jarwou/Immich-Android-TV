@@ -24,6 +24,7 @@ Feature: Adjacent clip preloading during a live video slideshow
     Then the next live slideshow clip is preloaded before selection
     And the slideshow reuses that prepared clip
     And the slideshow reaches "2/2"
+    And the prepared clip displays its decoded frame within two seconds of selection
     When I refresh the slideshow controls for measurement
     Then the first stress clip is playing at normal speed
     And the stress clip moves smoothly for eight seconds

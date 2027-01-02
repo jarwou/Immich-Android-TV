@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import nl.giejay.mediaslider.config.VideoQuality
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.plugin.ControllerPluginContext
@@ -59,7 +60,12 @@ internal class SlideshowVideoPreloader(
     private fun schedule(controller: MediaSliderController, config: MediaSliderConfiguration) {
         session = Session(controller, config)
         handler.removeCallbacks(check)
-        if (!controller.slideShowPlaying || !config.playback.preferLiveVideo) {
+        val liveMode = when (config.videoQuality.selected) {
+            VideoQuality.AUTO, VideoQuality.ORIGINAL -> false
+            VideoQuality.LIVE -> true
+            null -> config.playback.preferLiveVideo
+        }
+        if (!controller.slideShowPlaying || !liveMode) {
             cancel()
         } else {
             Timber.tag(PRELOAD_TAG).d("Scheduling adjacent preload index=%d", controller.currentSlideIndex())
@@ -81,9 +87,9 @@ internal class SlideshowVideoPreloader(
 
     private fun destination(config: MediaSliderConfiguration, index: Int): Destination? {
         val item = config.items.getOrNull(index) ?: return null
-        val eligible = config.playback.preferLiveVideo && pages.prepared == null && pages.previous?.index != index
-        val liveVideo = item.type == SliderItemType.VIDEO && item.mainItem.liveVideoUrl != null &&
-            item.mainItem.url != null
+        val eligible = pages.prepared == null && pages.previous?.index != index
+        val liveVideo = item.type == SliderItemType.VIDEO && item.mainItem.url != null &&
+            config.videoQuality.allowsLivePreload(item.mainItem, config.playback.preferLiveVideo)
         return if (eligible && liveVideo) Destination(index, item) else null
     }
 
@@ -97,7 +103,9 @@ internal class SlideshowVideoPreloader(
         pages.markPrepared(SlideshowVideoPage(destination.index, view, true))
         player.playWhenReady = false
         Timber.tag(PRELOAD_TAG).d("Preloading adjacent clip index=%d", destination.index)
-        view.videoPlayback.prepare(destination.item.mainItem, session.config.playback, dataSourceFactory(), player)
+        view.prepareVideo(
+            destination.item.mainItem, session.config.playback, dataSourceFactory(), session.config.videoQuality,
+        )
     }
 
     private fun currentIsBuffered(session: Session, index: Int): Boolean {

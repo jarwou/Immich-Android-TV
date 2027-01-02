@@ -665,4 +665,5 @@
     <string name="review_album_saved">Im Album: %1$s</string>
     <string name="hold_scrub_speed">Spulgeschwindigkeit beim Halten</string>
     <string name="hold_scrub_speed_desc">Geschwindigkeit beim Halten der linken oder rechten Spultaste, unabhängig von der Wiedergabegeschwindigkeit.</string>
+    <string name="build_identity">Version / Build</string>
 </resources>

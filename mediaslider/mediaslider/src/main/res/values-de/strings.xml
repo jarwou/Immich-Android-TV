@@ -45,4 +45,15 @@
     <string name="slider_controls_speed">Wiedergabegeschwindigkeit</string>
     <string name="slider_speed_description">Wiedergabegeschwindigkeit: %1$s</string>
     <string name="slider_controls_album_review">Zum Album hinzufügen</string>
+    <string name="slider_scrub_on">Feinsuche: An</string>
+    <string name="slider_scrub_off">Feinsuche: Aus</string>
+    <string name="slider_video_quality">Videoqualität</string>
+    <string name="slider_quality_auto">Auto 4K</string>
+    <string name="slider_quality_auto_option">Auto (natives 4K bevorzugen)</string>
+    <string name="slider_quality_original">Original</string>
+    <string name="slider_quality_live">Live</string>
+    <string name="slider_quality_live_option">Live-Transkodierung</string>
+    <string name="slider_quality_server">Server</string>
+    <string name="slider_quality_description">Videoqualität: %1$s</string>
+    <string name="slider_quality_resolution">Videoqualität: %1$s, %2$d × %3$d</string>
 </resources>

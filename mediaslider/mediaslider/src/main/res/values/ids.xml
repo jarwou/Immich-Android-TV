@@ -17,6 +17,8 @@
     <item name="slider_ctrl_album_review" type="id" />
     <item name="slider_ctrl_seekbar" type="id" />
     <item name="slider_ctrl_speed" type="id" />
+    <item name="slider_ctrl_scrub" type="id" />
+    <item name="slider_ctrl_quality" type="id" />
     <item name="slider_video_position" type="id" />
     <item name="slider_video_duration" type="id" />
     <item name="overlay_clock" type="id" />

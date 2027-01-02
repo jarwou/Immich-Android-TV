@@ -25,17 +25,35 @@ internal class VideoKeyScrubber(
     private val frameStep: Boolean = false,
     private val canDoubleTap: (Int) -> Boolean = { false },
 ) {
-    private class Gesture(val player: ExoPlayer, val keyCode: Int, val forward: Boolean) {
+    private class Gesture(val player: ExoPlayer, val keyCode: Int, val forward: Boolean, val coarse: Boolean) {
+        var coarseMotion: VideoCoarseSeekMotion? = null
         var motion: VideoScrubMotion? = null
         var resumePlayback = false
         var enabledScrubbingMode = false
         var renderTrace: VideoScrubRenderTrace? = null
         val holdStartMs = SystemClock.uptimeMillis() + HOLD_START_MS
         val preview = VideoScrubPreviewTarget()
+
+        /** Coarse holds preview timeline position only; no player seek until release. */
+        fun advanceCoarseHold(): Long {
+            val motion = coarseMotion ?: VideoCoarseSeekMotion(
+                player.currentPosition, player.reviewDuration(), forward,
+            ).also { coarseMotion = it }
+            motion.advance(SystemClock.uptimeMillis() - holdStartMs)
+            return motion.targetMs
+        }
     }
 
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var gesture: Gesture? = null
+    var coarseTimeline: Boolean = false
+        set(value) {
+            if (field != value) {
+                finishHold()
+                clearDoubleTap()
+                field = value
+            }
+        }
     private var lastTap: Gesture? = null
     private var lastTapAtMs = 0L
     private val tick = object : Runnable {
@@ -51,13 +69,15 @@ internal class VideoKeyScrubber(
     }
 
     val targetPositionMs: Long?
-        get() = gesture?.takeIf { currentPlayer() === it.player }?.motion?.targetMs
+        get() = gesture?.takeIf { currentPlayer() === it.player }?.let { active ->
+            active.coarseMotion?.targetMs ?: active.motion?.targetMs
+        }
 
     fun keyDown(keyCode: Int, forward: Boolean, isRepeat: Boolean): Boolean {
         if (!isRepeat) finishHold()
         val player = currentPlayer()?.takeUnless { it.isReleased } ?: return false
         if (!isRepeat && player.reviewDuration() > 0L) {
-            gesture = Gesture(player, keyCode, forward)
+            gesture = Gesture(player, keyCode, forward, coarseTimeline)
             handler.postDelayed(tick, HOLD_START_MS)
             onInteraction()
         }
@@ -68,7 +88,7 @@ internal class VideoKeyScrubber(
         val active = gesture?.takeIf { it.keyCode == keyCode } ?: return false
         detach()
         if (currentPlayer() === active.player && !active.player.isReleased && active.player.reviewDuration() > 0L) {
-            if (active.motion != null) {
+            if (active.motion != null || active.coarseMotion != null) {
                 settleHold(active)
             } else if (!cancelled) {
                 tap(active)
@@ -82,7 +102,7 @@ internal class VideoKeyScrubber(
     fun finishHold() {
         val active = gesture ?: return
         detach()
-        if (active.motion == null) return
+        if (active.motion == null && active.coarseMotion == null) return
         if (currentPlayer() === active.player && !active.player.isReleased && active.player.reviewDuration() > 0L) {
             settleHold(active)
         }
@@ -116,6 +136,11 @@ internal class VideoKeyScrubber(
 
     private fun advanceHold(active: Gesture) {
         val player = active.player
+        if (active.coarse) {
+            onTarget(active.advanceCoarseHold())
+            onInteraction()
+            return
+        }
         val motion = active.motion ?: VideoScrubMotion(
             player.currentPosition, player.reviewDuration(), active.forward, holdSpeed(),
         ).also {
@@ -138,6 +163,12 @@ internal class VideoKeyScrubber(
     }
 
     private fun settleHold(active: Gesture) {
+        active.coarseMotion?.let { motion ->
+            motion.advance(SystemClock.uptimeMillis() - active.holdStartMs)
+            if (motion.hasMoved) active.player.seekTo(motion.targetMs)
+            onTarget(motion.targetMs)
+            return
+        }
         val motion = active.motion ?: return
         val player = active.player
         motion.advance(SystemClock.uptimeMillis() - active.holdStartMs)
@@ -156,14 +187,20 @@ internal class VideoKeyScrubber(
             onEdgeTap.invoke(active.forward)
             return
         }
-        if (frameStep) player.pause()
-        val target = if (frameStep) {
-            VideoFrameStep(player.videoFormat?.frameRate ?: Float.NaN).target(position, duration, active.forward)
-        } else {
-            val delta = VIDEO_SEEK_STEP_MS * if (active.forward) 1L else -1L
-            (position + delta).coerceIn(0L, duration)
+        val target = when {
+            active.coarse -> VideoCoarseSeekMotion(position, duration, active.forward).tapTarget()
+            frameStep -> {
+                player.pause()
+                VideoFrameStep(player.videoFormat?.frameRate ?: Float.NaN).target(position, duration, active.forward)
+            }
+            else -> {
+                val delta = VIDEO_SEEK_STEP_MS * if (active.forward) 1L else -1L
+                (position + delta).coerceIn(0L, duration)
+            }
         }
-        if (target != position) player.seekForReview(target)
+        if (target != position) {
+            if (active.coarse) player.seekTo(target) else player.seekForReview(target)
+        }
         onTarget(target)
     }
 

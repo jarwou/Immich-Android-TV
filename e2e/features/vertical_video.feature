@@ -6,15 +6,19 @@ Feature: Vertical video playback
   Scenario: Play a vertical video that the server transcodes to upright frames
     Given the Immich server has an album "Vertical Transcoded" with a vertical video it transcodes
     And the app is signed in to the Immich server
-    When I open the slideshow from album "Vertical Transcoded"
-    Then the vertical video plays upright with blue above orange
+    When I clear live video playback logs
+    And I open the slideshow from album "Vertical Transcoded"
+    Then the direct player has rendered a first frame
+    And the vertical video plays upright with blue above orange
     And the video is drawn on a SurfaceView
 
   Scenario: Play a vertical video that the server sends with a rotation flag
     Given the Immich server has an album "Vertical Original" with a vertical video it serves unchanged
     And the app is signed in to the Immich server
-    When I open the slideshow from album "Vertical Original"
-    Then the vertical video plays upright with blue above orange
+    When I clear live video playback logs
+    And I open the slideshow from album "Vertical Original"
+    Then the direct player has rendered a first frame
+    And the vertical video plays upright with blue above orange
     And the video is drawn on a TextureView
 
   # The emulator shows the right colours, so turning the correction on has to swap them.
@@ -27,5 +31,7 @@ Feature: Vertical video playback
     And I toggle "pref_row_view_slideshow_display"
     And I toggle "pref_row_slider_correct_vertical_video_colors"
     And I press the "back" key 3 times
+    And I clear live video playback logs
     And I open the slideshow from album "Vertical Corrected"
-    Then the vertical video plays upright with orange above blue
+    Then the direct player has rendered a first frame
+    And the vertical video plays upright with orange above blue

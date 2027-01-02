@@ -58,11 +58,15 @@ Feature: Slow motion and fine video scrubbing
     And I open the slideshow controls bar
     And I pause the review video
     And I cycle the playback speed to "0.5×"
+    And I set timeline scrubbing to "Off"
     And I move to the "next" review clip keeping "0.5×" speed
+    Then timeline scrubbing remains "Off"
+    When I set timeline scrubbing to "On"
     Then video playback advances at about 0.5 times normal speed
     When I cycle the playback speed to "0.25×"
     And I move to the "previous" review clip keeping "0.25×" speed
-    Then video playback advances at about 0.25 times normal speed
+    Then timeline scrubbing remains "On"
+    And video playback advances at about 0.25 times normal speed
     When I cycle the playback speed to "1×"
     And I move to the "next" review clip keeping "1×" speed
     Then video playback advances at about 1.0 times normal speed
@@ -121,3 +125,26 @@ Feature: Slow motion and fine video scrubbing
     Then single-pressing the hidden remote arrows moves to the next and previous clip
     When I pause the review video
     Then the seek bar moves forward and backward one frame at 30 fps while paused
+
+  Scenario: Switch off precision scrubbing to navigate a thirty-minute clip quickly and switch back
+    Given the Immich test server has an album "Long Review" with a thirty-minute review video
+    And the app is signed in to the Immich server
+    When I open Settings from the navigation rail
+    And I toggle "settings_category_VIEW"
+    And I toggle "pref_row_view_slideshow"
+    And I toggle "pref_row_view_slideshow_display"
+    And I toggle "pref_row_slider_auto_hide_controls"
+    And I press the "down" key 6 times
+    Then "pref_option_slider_auto_hide_controls=30" has focus
+    When I press the "center" key
+    And I press the "back" key 3 times
+    And I open the slideshow from album "Long Review"
+    And I open the slideshow controls bar
+    And I pause the review video
+    And I cycle the playback speed to "0.5×"
+    And I set timeline scrubbing to "Off"
+    Then ten coarse timeline taps move fifteen minutes while paused
+    When I set timeline scrubbing to "On"
+    Then the seek bar moves forward and backward one frame at 30 fps while paused
+    When I resume the review video
+    Then video playback advances at about 0.5 times normal speed

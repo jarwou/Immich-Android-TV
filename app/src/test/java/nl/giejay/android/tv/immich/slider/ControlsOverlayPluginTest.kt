@@ -7,6 +7,7 @@ import android.view.View
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.viewpager.widget.ViewPager
 import com.google.common.truth.Truth.assertThat
@@ -298,12 +299,25 @@ class ControlsOverlayPluginTest {
 
     @Test
     fun centerAndEnterOnTheSeekBarToggleVideoWithoutChangingFocus() {
+        assertSeekBarPlayPause(Player.STATE_READY, isPlaying = true)
+    }
+
+    @Test
+    fun centerAndEnterToggleBufferingVideoBeforeTheFirstFrameWithoutChangingFocus() {
+        assertSeekBarPlayPause(Player.STATE_BUFFERING, isPlaying = false)
+    }
+
+    private fun assertSeekBarPlayPause(playbackState: Int, isPlaying: Boolean) {
         val player = mockPlayer()
-        whenever(player.isPlaying).thenReturn(true)
+        whenever(player.playbackState).thenReturn(playbackState)
+        whenever(player.playWhenReady).thenReturn(true)
+        whenever(player.isPlaying).thenReturn(isPlaying)
         controller.setCurrentPlayer(player)
         controller.configureController(videoItem(), 0)
         plugin.showControls()
         val seekBar = root.findViewById<View>(R.id.slider_ctrl_seekbar)
+        val playPause = root.findViewById<View>(R.id.slider_ctrl_play_pause)
+        assertThat(playPause.contentDescription).isEqualTo(root.context.getString(R.string.media_pause))
         assertThat(seekBar.requestFocus()).isTrue()
 
         fun dispatch(event: KeyEvent): Boolean =
@@ -315,7 +329,10 @@ class ControlsOverlayPluginTest {
         verify(player).pause()
         assertThat(seekBar.hasFocus()).isTrue()
 
+        whenever(player.playWhenReady).thenReturn(false)
         whenever(player.isPlaying).thenReturn(false)
+        plugin.onVideoStateChanged(isPlaying = false, isMuted = false)
+        assertThat(playPause.contentDescription).isEqualTo(root.context.getString(R.string.media_play))
         assertThat(dispatch(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))).isTrue()
         assertThat(dispatch(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))).isTrue()
         verify(player).play()

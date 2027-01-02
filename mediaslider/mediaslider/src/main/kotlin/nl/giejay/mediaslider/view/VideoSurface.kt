@@ -5,8 +5,10 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import com.zeuskartik.mediaslider.R
+import nl.giejay.mediaslider.model.PortraitQuarterTurn
 
 private const val UPRIGHT_ORIENTATION = 1
 
@@ -37,14 +39,29 @@ fun initialVideoSurface(orientation: Int, surfaceViewFailed: Boolean): VideoSurf
 
 /**
  * The surface for the selected video track. This looks at the rotation flag of the stream itself and
- * not at the asset's EXIF orientation: Immich bakes the rotation into the frames when it transcodes,
- * so most vertical videos arrive upright and need no `TextureView`.
+ * not at the asset's EXIF orientation by default: Immich normally bakes the rotation into the frames.
+ * A confirmed missing live-stream rotation requires a TextureView for the manual correction.
  *
  * @param surfaceViewFailed whether playing this video on a `SurfaceView` already gave an error
  */
-fun Tracks.videoSurface(surfaceViewFailed: Boolean): VideoSurface {
-    val isRotated = (selectedVideoFormat()?.rotationDegrees ?: 0) != 0
+fun Tracks.videoSurface(surfaceViewFailed: Boolean, missingRotation: PortraitQuarterTurn? = null): VideoSurface {
+    val isRotated = missingRotation != null || (selectedVideoFormat()?.rotationDegrees ?: 0) != 0
     return if (isRotated || surfaceViewFailed) VideoSurface.TEXTURE_VIEW else VideoSurface.SURFACE_VIEW
+}
+
+/**
+ * The live QSV path can drop the source display matrix while keeping landscape frames.
+ * A selected upright/flagged or direct-playback track must never be rotated again.
+ */
+fun Tracks.mayBeMissingLivePortraitRotation(
+    isLive: Boolean,
+    decodedSize: VideoSize? = null,
+): Boolean {
+    val format = selectedVideoFormat() ?: return false
+    // Prefer the decoder's dimensions once known; an HLS manifest can advertise the source's size.
+    val width = decodedSize?.width?.takeIf { it > 0 } ?: format.width
+    val height = decodedSize?.height?.takeIf { it > 0 } ?: format.height
+    return isLive && format.rotationDegrees == 0 && height > 0 && width > height
 }
 
 @OptIn(UnstableApi::class)

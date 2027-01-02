@@ -9,6 +9,11 @@ permissions:
   contents: read
   actions: read
 
+env:
+  IMMICH_VERSION: v4.0.1
+  E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+  E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
+
 jobs:
   build:
     name: Build and verify version 9.0.0 candidate
@@ -16,140 +21,58 @@ jobs:
     timeout-minutes: 45
     env:
       REUSE_V9_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[reuse-v9-full]') }}
-      VERIFIED_V9_COMMIT: ca50d9c8d7fe081b761979154728393c97d84415
-      VERIFIED_V9_APK_SHA256: 34c810224cb039b16648e1d2785712b8340d914efc59d82e07e244eba9455e1c
+      ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
+      RECORDED_LIVE_60: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[recorded-live-60]') }}
+      GPU_BACKEND_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-backend-check]') }}
+      VERIFIED_V9_COMMIT: d5469bea7884706a8878d99765cf7ea2f1895e3a
+      VERIFIED_V9_RUN_ID: "53294787917"
+      VERIFIED_V9_APK_SHA256: 808b2329b7eee4054e0dcca43c5a88de744bbf7a8e8ad3e31e656a7b1cea09ce
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
+      max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
+      candidate_apk_sha256: ${{ steps.candidate_apk.outputs.sha256 }}
+      candidate_build_commit: ${{ steps.candidate_apk.outputs.source_commit }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Select test matrix (full by default)
         id: test_matrix
         env:
           PRELOAD_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[preload-only]') }}
           ENCODER_COMPARE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-compare]') }}
+          LIVE_ISOLATION_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-isolation-check]') }}
+          CI_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-ci-repair]') }}
+          LIVE_RESOURCE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-resource-check]') }}
           V9_SMOKE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-smoke]') }}
           V9_REPAIR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-repair]') }}
           V9_FINAL_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-final-check]') }}
           V9_SCREENSAVER: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[v9-screensaver]') }}
           SCRUB_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-check]') }}
           SCRUB_VIDEOS_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-videos-check]') }}
+          PORTRAIT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[portrait-check]') }}
+          LANDSCAPE_DIRECT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-direct-check]') }}
+          VIDEO_QUALITY_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[video-quality-check]') }}
+          LEGACY_LIVE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[legacy-live-check]') }}
+          LANDSCAPE_COLD_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-cold-check]') }}
+          LANDSCAPE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}
-          FULL_MATRIX: >-
-            [
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"slideshow_direction","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"controls_auto_hide","segment_interval":0},
-              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
-              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_slideshow_preload","segment_interval":1000},
-              {"mode":"live","codec":"h264","resolution":480,"feature":"playback_stress","segment_interval":0},
-              {"mode":"live","codec":"h264","resolution":720,"feature":"playback_stress","segment_interval":0},
-              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0},
-              {"mode":"paced","codec":"h264","resolution":720,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"paced","codec":"hevc","resolution":1080,"feature":"playback_cached_stress","segment_interval":1000},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-review","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-navigation","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-albums","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-browse","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-overlays","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-slideshow","segment_interval":0},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"regression-account","segment_interval":0},
-              {"mode":"prepared","codec":"h264","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
-              {"mode":"prepared","codec":"hevc","resolution":1080,"feature":"playback_prepared_stress","segment_interval":0},
-              {"mode":"live","codec":"h264","resolution":1080,"feature":"playback_stress","segment_interval":0,"label":"encoder-cpu-1_5","cpu_limit":"1.5"},
-              {"mode":"paced","codec":"h264","resolution":1080,"feature":"playback_cached_stress","segment_interval":1800,"label":"slower-segments"},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"performance","segment_interval":0,"run_slow":"1"},
-              {"mode":"candidate","codec":"h264","resolution":1080,"feature":"large_album_library","segment_interval":0,"run_slow":"1"}
-            ]
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          matrix = json.loads(os.environ["FULL_MATRIX"])
-          preload = os.environ["PRELOAD_ONLY"] == "true"
-          compare = os.environ["ENCODER_COMPARE"] == "true"
-          smoke = os.environ["V9_SMOKE"] == "true"
-          repair = os.environ["V9_REPAIR"] == "true"
-          final_check = os.environ["V9_FINAL_CHECK"] == "true"
-          screensaver = os.environ["V9_SCREENSAVER"] == "true"
-          scrub = os.environ["SCRUB_CHECK"] == "true"
-          scrub_videos = os.environ["SCRUB_VIDEOS_CHECK"] == "true"
-          scrub_full = os.environ["SCRUB_FULL"] == "true"
-          assert sum((preload, compare, smoke, repair, final_check, screensaver, scrub, scrub_videos, scrub_full)) <= 1, "Choose one diagnostic scope"
-          assert os.environ["REUSE_V9_APK"] != "true" or not (preload or compare or smoke or scrub or scrub_videos), "APK reuse is for unchanged application sources"
-          if scrub_full:
-              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
-              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"),
-                  dict(paced, resolution=480, label="paced-480"),
-                  dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
-              ])
-          elif scrub or scrub_videos:
-              review = next(job for job in matrix if job["feature"] == "regression-review")
-              matrix = [dict(
-                  review,
-                  feature="regression-scrub-videos" if scrub_videos else "video_review",
-                  label="scrubbing-and-videos" if scrub_videos else "precision-scrubbing",
-              )]
-          elif screensaver:
-              slideshow = next(job for job in matrix if job["feature"] == "regression-slideshow")
-              matrix = [dict(slideshow, feature="regression-screensaver-startup")]
-          elif final_check:
-              pending = {"regression-slideshow", "regression-account"}
-              live480 = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 480)
-              paced = next(job for job in matrix if job["mode"] == "paced" and job["feature"] == "playback_cached_stress"
-                           and job["codec"] == "h264" and job["resolution"] == 1080 and job["segment_interval"] == 1000)
-              matrix = [job for job in matrix if job["feature"] in pending]
-              matrix.extend([
-                  dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"),
-                  dict(paced, resolution=480, label="paced-480"),
-                  dict(paced, codec="hevc", label="4k60-hevc-source", hevc_60="1"),
-              ])
-          elif repair:
-              failed_features = {"regression-navigation", "regression-browse", "regression-account",
-                                 "regression-slideshow", "performance", "large_album_library"}
-              matrix = [job for job in matrix if job["feature"] in failed_features
-                        or (job["mode"] == "live" and job["resolution"] == 480)]
-              live480 = next(job for job in matrix if job["mode"] == "live")
-              matrix.append(dict(live480, label="encoder-cpu-1_5", cpu_limit="1.5"))
-          elif smoke:
-              matrix = [
-                  job for job in matrix
-                  if job["resolution"] == 1080 and (
-                      job["feature"] == "playback_slideshow_preload"
-                      or (job["feature"] == "playback_stress" and not job.get("label"))
-                      or job["feature"] == "regression-review"
-                  )
-              ]
-          elif preload:
-              matrix = [job for job in matrix if job["feature"] == "playback_slideshow_preload"]
-          elif compare:
-              live = next(job for job in matrix if job["mode"] == "live" and job["resolution"] == 1080)
-              matrix = [
-                  dict(live, label="uncapped", cpu_limit="0"),
-                  dict(live, label="encoder-cpu-1_5", cpu_limit="1.5"),
-              ]
-          assert matrix, "No test jobs selected"
-          print(f"Selected {len(matrix)} E2E jobs")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
-          PY
+        run: python3 e2e/support/select_playback_matrix.py
 
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - name: Verify only the approved test harness files changed
         if: env.REUSE_V9_APK == 'true'
         run: |
           git fetch --no-tags --depth=1 origin "$VERIFIED_V9_COMMIT"
-          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml'
-          echo "Reusing precision-scrubbing APK already built and unit/static verified in run 52941061747"
+          # settings.gradle includes only app and mediaslider, not e2e. All other
+          # tracked inputs (including Gradle, resources and submodule gitlinks) must match.
+          git diff --exit-code "$VERIFIED_V9_COMMIT" HEAD -- . ':(exclude).github/workflows/playback-stress.yml' ':(exclude)e2e/**'
+          echo "Reusing APK built and unit/static verified in run $VERIFIED_V9_RUN_ID"
       - name: Download exact previously verified v9 APK
         if: env.REUSE_V9_APK == 'true'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52941061747
+          run-id: ${{ env.VERIFIED_V9_RUN_ID }}
           name: immich-tv-v9-preload-candidate
           path: app/build/outputs/apk/optimizedTest
       - name: Confirm identical candidate APK checksum
@@ -163,6 +86,10 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
         if: env.REUSE_V9_APK != 'true'
+        with:
+          # Keep the candidate's dependency cache warm, rather than using a fresh
+          # Gradle User Home (the default for a non-default branch) on every build.
+          cache-read-only: ${{ github.ref_name != github.event.repository.default_branch && github.ref != 'refs/heads/test/v9-videos-menu' }}
       - name: Prepare example configuration
         if: env.REUSE_V9_APK != 'true'
         run: |
@@ -171,7 +98,26 @@ jobs:
           cp app/strings_other.xml.example app/src/main/res/values/strings-other.xml
       - name: Build optimised APK, unit tests and static analysis
         if: env.REUSE_V9_APK != 'true'
-        run: ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log=$(mktemp)
+          trap 'rm -f "$build_log"' EXIT
+          run_build() {
+            ./gradlew assembleDebug assembleOptimizedTest testDebugUnitTest detekt --no-daemon --stacktrace
+          }
+          if run_build 2>&1 | tee "$build_log"; then
+            exit 0
+          fi
+          # Retry only the observed Maven Central rate limit, on this same runner
+          # so successfully downloaded dependencies and build outputs are retained.
+          if grep -Eq "Could not GET 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429 from server" "$build_log"; then
+            echo "::warning::Maven Central rate limited a dependency. Retrying all build and verification tasks once after 60s."
+            sleep 60
+            run_build
+          else
+            exit 1
+          fi
       - name: Set up Node for test preflight
         uses: actions/setup-node@v4
         with:
@@ -189,9 +135,104 @@ jobs:
           npm ci
           npm run typecheck
           npm run test:dry
+          python3 -m unittest discover -s support -p 'test_*.py'
+          npx --no-install tsx --test support/playback_trace.test.ts support/preview_provisioning.test.ts support/recorded_hls.test.ts support/stress_clip.test.ts support/landscape_rotation_probe.test.ts
+
+      # Cache the same pinned server stack once rather than independently pulling
+      # the registry's layers for every shard. The emulator still starts fresh.
+      - name: Cache pinned Immich test images
+        id: server-images
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/immich-ci-images.tar
+          key: immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-${{ hashFiles('e2e/docker-compose.e2e.yml') }}
+          restore-keys: |
+            immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-
+      - name: Prepare server image cache
+        if: steps.server-images.outputs.cache-hit != 'true'
+        working-directory: e2e
+        run: bash ci-server-images.sh save "$RUNNER_TEMP/immich-ci-images.tar"
+
+      - name: Measure the software encoder without an Android emulator
+        if: env.ENCODER_BASELINE == 'true'
+        run: |
+          if command -v adb >/dev/null; then adb devices; fi
+          if pgrep -fa 'qemu-system|appium|android-e2e|wdio'; then
+            echo "::error::Unexpected emulator or test process on encoder baseline runner"
+            exit 1
+          fi
+          image="ghcr.io/immich-app/immich-server:$IMMICH_VERSION"
+          # A cache hit restores the tar rather than loading images into Docker.
+          if ! docker image inspect "$image" >/dev/null 2>&1; then
+            docker load -i "$RUNNER_TEMP/immich-ci-images.tar"
+          fi
+          cpuset=$(python3 e2e/support/runner_cpu_partition.py)
+          lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE
+          python3 e2e/support/encoder_baseline.py --image "$image" --cpuset "$cpuset" \
+            --output e2e/reports/encoder-baseline.json
+      - name: Upload isolated encoder measurements
+        if: always() && env.ENCODER_BASELINE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-encoder-baseline
+          path: e2e/reports/encoder-baseline.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Capture real 4K60 HLS from a separate Immich runner
+        if: env.RECORDED_LIVE_60 == 'true'
+        working-directory: e2e
+        env:
+          E2E_STRESS_HEVC_60: '1'
+          E2E_IMMICH_CPU_SHARES: '256'
+        run: |
+          if command -v adb >/dev/null; then adb devices; fi
+          if pgrep -fa 'qemu-system|appium|android-e2e|wdio'; then
+            echo "::error::Unexpected Android emulator or test process on capture runner"
+            exit 1
+          fi
+          image="ghcr.io/immich-app/immich-server:$IMMICH_VERSION"
+          if ! docker image inspect "$image" >/dev/null 2>&1; then
+            docker load -i "$RUNNER_TEMP/immich-ci-images.tar"
+          fi
+          export E2E_IMMICH_CPUSET="$(python3 support/runner_cpu_partition.py)"
+          echo "Capture server CPU affinity: $E2E_IMMICH_CPUSET"
+          capture_cleanup() {
+            local status=$?
+            if (( status != 0 )); then
+              docker compose -p immich-tv-e2e -f docker-compose.e2e.yml ps -a || true
+              docker compose -p immich-tv-e2e -f docker-compose.e2e.yml logs --no-color --tail=150 immich-server || true
+              docker inspect immich-tv-e2e-immich-server-1 --format '{{json .State}}' || true
+              free -h
+            fi
+            npm run stack:down || true
+            return "$status"
+          }
+          trap capture_cleanup EXIT
+          npm run stack:up
+          npx --no-install tsx support/record_live_hls.ts reports/recorded-live-hls
+      - name: Upload captured HLS bytes and response timing
+        if: env.RECORDED_LIVE_60 == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: recorded-live-hls
+          path: e2e/reports/recorded-live-hls/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 
       - name: Record candidate APK checksum
-        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
+        id: candidate_apk
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk
+          sha256sum "$apk"
+          checksum=$(sha256sum "$apk" | cut -d ' ' -f 1)
+          echo "sha256=$checksum" >> "$GITHUB_OUTPUT"
+          source_commit=$(git rev-parse HEAD)
+          if [[ "$REUSE_V9_APK" == true ]]; then source_commit="$VERIFIED_V9_COMMIT"; fi
+          [[ "$source_commit" =~ ^[a-f0-9]{40}$ ]]
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: immich-tv-v9-preload-candidate
@@ -207,11 +248,12 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: ${{ fromJSON(needs.build.outputs.max_parallel) }}
       matrix:
         include: ${{ fromJSON(needs.build.outputs.test_matrix) }}
     env:
       E2E_OPTIMIZED: '1'
+      E2E_APK_BUILD_SHA: ${{ needs.build.outputs.candidate_build_commit }}
       E2E_RUN_SLOW: ${{ matrix.run_slow || '0' }}
       E2E_STRESS_MODE: ${{ matrix.mode }}
       E2E_STRESS_CODEC: ${{ matrix.codec }}
@@ -219,9 +261,12 @@ jobs:
       E2E_STRESS_HEVC_60: ${{ matrix.hevc_60 || '0' }}
       E2E_HLS_SEGMENT_INTERVAL_MS: ${{ matrix.segment_interval }}
       E2E_IMMICH_CPUS: ${{ matrix.cpu_limit || '0' }}
-      IMMICH_VERSION: v4.0.1
-      E2E_POSTGRES_IMAGE: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
-      E2E_VALKEY_IMAGE: docker.io/valkey/valkey:9
+      # A real TV has its own processor and does not share scheduling priority
+      # with a CPU-heavy software NAS encoder. Preserve the raw contention case.
+      E2E_IMMICH_CPU_SHARES: ${{ matrix.cpu_shares || (matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '256' || '0') }}
+      E2E_RECORDED_HLS: ${{ matrix.recorded_hls && format('{0}/e2e/.recorded-live-hls', github.workspace) || '' }}
+      E2E_EMULATOR_GPU: ${{ matrix.gpu || 'swiftshader' }}
+      E2E_STRESS_ENCODER_THREADS: ${{ matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && '2' || '0' }}
 
     steps:
       - name: Checkout repository
@@ -244,20 +289,33 @@ jobs:
             exit 1
           fi
 
+      # Reserve two logical CPUs from the encoder's affinity, but allow the virtual TV
+      # to use all four guest CPUs. Hard-pinning QEMU to two CPUs caused rendering
+      # starvation even with 10+ seconds buffered. Physical-core-aware encoder
+      # placement and reduced scheduler weight leave capacity for decoding.
+      # No CPU time quota, codec, resolution, playback or segment assertions change.
+      - name: Reserve encoder CPUs without limiting video quality
+        if: matrix.isolate_encoder == true
+        run: |
+          cpuset=$(python3 e2e/support/runner_cpu_partition.py)
+          echo "E2E_IMMICH_CPUSET=$cpuset" >> "$GITHUB_ENV"
+          echo "Encoder CPU affinity: $cpuset; virtual TV may use the full runner CPU set"
+          lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE
+          lscpu | grep -E 'Model name:|Thread\(s\) per core:' || true
+
       - name: Ensure FFmpeg is installed
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 
-      # Pull the shared test images before starting an emulator. Registry throttling
-      # is an infrastructure failure, not a playback assertion.
-      - name: Pull test server images with backoff
+      - name: Restore pinned Immich test images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/immich-ci-images.tar
+          key: immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-${{ hashFiles('e2e/docker-compose.e2e.yml') }}
+          restore-keys: |
+            immich-ci-images-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.IMMICH_VERSION }}-${{ env.E2E_POSTGRES_IMAGE }}-${{ env.E2E_VALKEY_IMAGE }}-
+      - name: Load or individually pull the pinned server images
         working-directory: e2e
-        run: |
-          for delay in 0 15 30 60 120; do
-            sleep "$delay"
-            if docker compose -f docker-compose.e2e.yml pull; then exit 0; fi
-          done
-          echo "::error::Unable to pull the isolated test server images"
-          exit 1
+        run: bash ci-server-images.sh load "$RUNNER_TEMP/immich-ci-images.tar"
 
       - name: Enable KVM
         run: |
@@ -285,8 +343,23 @@ jobs:
           name: immich-tv-v9-preload-candidate
           path: app/build/outputs/apk/optimizedTest
 
-      - name: Record downloaded candidate APK checksum
-        run: sha256sum app/build/outputs/apk/optimizedTest/*.apk
+      - name: Verify downloaded candidate APK checksum
+        env:
+          EXPECTED_APK_SHA256: ${{ needs.build.outputs.candidate_apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_APK_SHA256" app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk | sha256sum --check
+          sha256sum app/build/outputs/apk/optimizedTest/ImmichTV-9.0.0-optimised.apk
+
+      - name: Download the exact independently captured HLS bytes
+        if: matrix.recorded_hls == true
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.recorded_run_id || github.run_id }}
+          name: recorded-live-hls
+          path: e2e/.recorded-live-hls
 
       - name: Install E2E dependencies and Appium driver
         working-directory: e2e
@@ -311,13 +384,18 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           ram-size: 3072M
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          cores: ${{ matrix.tv_cores || (matrix.mode == 'live' && matrix.label != 'uncapped-shared-host' && 4 || 2) }}
+          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader' }} -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           # The action runs every script line in its own shell, so this must stay one line.
           script: bash e2e/run-live-video-ci.sh ${{ matrix.feature }}
 
       - name: Fail if the E2E tests ran and failed
         if: steps.e2e.outcome == 'failure'
         run: |
+          if [ -e "$RUNNER_TEMP/e2e-config-failure" ]; then
+            echo "::error::The requested test configuration was not verified; no playback result"
+            exit 1
+          fi
           if [ -e "$RUNNER_TEMP/e2e-started" ] && [ ! -e "$RUNNER_TEMP/e2e-infra-failure" ]; then
             echo "::error::E2E scenarios failed"
             exit 1
@@ -338,3 +416,30 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  notify-ci:
+    name: Notify candidate CI completion
+    needs: [build, e2e]
+    if: ${{ always() && github.ref == 'refs/heads/test/v9-videos-menu' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      E2E_RESULT: ${{ needs.e2e.result }}
+    steps:
+      - name: Post one completion marker to the internal draft PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker="IMMICH_CI_COMPLETE run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"
+          endpoint="repos/$GITHUB_REPOSITORY/issues/1/comments"
+          comments=$(gh api --paginate "$endpoint" --jq '.[].body')
+          if grep -Fxq "$marker" <<< "$comments"; then
+            echo "Completion notification already delivered"
+            exit 0
+          fi
+          body=$(printf '%s\n\nBuild: %s\nE2E: %s\nCommit: %s\nRun: %s/%s/actions/runs/%s\n' \
+            "$marker" "$BUILD_RESULT" "$E2E_RESULT" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          gh api --method POST "$endpoint" -f body="$body" --silent

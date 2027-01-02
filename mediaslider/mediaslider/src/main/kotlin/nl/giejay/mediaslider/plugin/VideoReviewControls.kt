@@ -17,6 +17,7 @@ internal class VideoReviewControls(
 ) {
     private var touchPlayer: ExoPlayer? = null
     private var selectedSpeed = VideoReviewSpeed.NORMAL
+    private var fineScrubbing = true
     private var keyScrubber: VideoKeyScrubber? = null
 
     fun bind(views: ControlsBarViews, allowSeekBarPlayPause: Boolean) {
@@ -38,6 +39,14 @@ internal class VideoReviewControls(
             frameStep = true,
         )
         keyScrubber = scrubber
+        scrubber.coarseTimeline = !fineScrubbing
+        views.scrubButton.setOnClickListener {
+            fineScrubbing = !fineScrubbing
+            scrubber.coarseTimeline = !fineScrubbing
+            updateScrubLabel(views)
+            onInteraction()
+        }
+        updateScrubLabel(views)
         views.seekBar.setOnSeekBarChangeListener(seekListener(views))
         val previousFocusListener = views.seekBar.onFocusChangeListener
         views.seekBar.setOnFocusChangeListener { view, focused ->
@@ -95,10 +104,19 @@ internal class VideoReviewControls(
         discardScrub()
         keyScrubber = null
         selectedSpeed = VideoReviewSpeed.NORMAL
+        fineScrubbing = true
+    }
+
+    private fun updateScrubLabel(views: ControlsBarViews) {
+        val label = if (fineScrubbing) R.string.slider_scrub_on else R.string.slider_scrub_off
+        val text = views.scrubButton.context.getString(label)
+        views.scrubLabel.setReviewText(text)
+        views.scrubButton.contentDescription = text
     }
 
     fun update(views: ControlsBarViews) {
         val player = currentPlayer() ?: return
+        player.traceStressPlayback()
         val speed = player.reviewSpeed()
         val label = when (speed) {
             VideoReviewSpeed.NORMAL -> R.string.slider_speed_normal

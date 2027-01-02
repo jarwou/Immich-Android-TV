@@ -27,8 +27,13 @@ services:
       retries: 20
 
   immich-server:
-    # Diagnostic-only limit; 0 leaves the isolated server unrestricted.
+    # CI can partition host CPUs to model a NAS separate from the virtual TV.
+    # Empty affinity and zero time quota preserve normal local behaviour.
+    cpuset: "${E2E_IMMICH_CPUSET:-}"
     cpus: ${E2E_IMMICH_CPUS:-0}
+    # CI-only scheduler weight; retains the same codec/bitrate/quality and lets
+    # the decoder use CPU when the colocated software encoder is runnable.
+    cpu_shares: ${E2E_IMMICH_CPU_SHARES:-0}
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-v3.4.2}
     environment:
       DB_HOSTNAME: database

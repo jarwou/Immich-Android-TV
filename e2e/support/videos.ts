@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { log } from '@giejay/android-e2e-runner/log'
 import { api, immichUrl, seedAlbumWithPhotos, type SeededAlbum } from './immich.js'
+import { previewRequeueRequest, shouldRequeuePreview } from './preview_provisioning.js'
 
 const FIXTURES_DIR = path.resolve(import.meta.dirname, '..', 'fixtures')
 const TRANSCODE_TIMEOUT_MS = 90_000
@@ -25,8 +26,9 @@ export async function seedVideoAlbum(
   expectTranscode: boolean,
   apiKey: string,
   baseUrl = immichUrl(),
+  processingTimeoutMs = TRANSCODE_TIMEOUT_MS,
 ): Promise<SeededAlbum> {
-  const id = await uploadVideo(fixture, new Date(), expectTranscode, apiKey, baseUrl)
+  const id = await uploadVideo(fixture, new Date(), expectTranscode, apiKey, baseUrl, processingTimeoutMs)
   const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds: [id] }, apiKey)
   log(`seeded video album "${albumName}" (${fixture}, transcoded: ${expectTranscode})`)
   return { id: album.id, name: album.albumName, assetIds: [id] }
@@ -68,6 +70,28 @@ export async function seedReviewVideoAlbum(
     }
     const album = await api<{ id: string; albumName: string }>(baseUrl, 'POST', '/albums', { albumName, assetIds }, apiKey)
     return { id: album.id, name: album.albumName, assetIds }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** A full 30-minute 30 fps seekable clip without a long encode or large upload. */
+export async function seedLongReviewVideo(albumName: string, apiKey: string): Promise<SeededAlbum> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'immich-long-review-'))
+  try {
+    const source = path.join(dir, 'two-seconds.mp4')
+    const output = path.join(dir, 'thirty-minutes.mp4')
+    execFileSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:r=30:d=2',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-pix_fmt', 'yuv420p',
+      '-g', '60', '-movflags', '+faststart', source,
+    ], { timeout: 30_000 })
+    execFileSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y', '-stream_loop', '899', '-i', source,
+      '-c', 'copy', '-t', '1800', '-movflags', '+faststart', output,
+    ], { timeout: 30_000 })
+    return await seedVideoAlbum(albumName, output, false, apiKey)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -123,6 +147,7 @@ export async function uploadVideo(
   expectTranscode: boolean,
   apiKey: string,
   baseUrl: string,
+  processingTimeoutMs = TRANSCODE_TIMEOUT_MS,
 ): Promise<string> {
   const original = readFileSync(path.resolve(FIXTURES_DIR, fixture))
   const timestamp = takenAt.toISOString()
@@ -133,7 +158,7 @@ export async function uploadVideo(
   form.append('fileModifiedAt', timestamp)
   form.append('assetData', new Blob([original], { type: 'video/mp4' }), path.basename(fixture))
   const { id } = await api<{ id: string }>(baseUrl, 'POST', '/assets', form, apiKey)
-  await waitForVideoProcessing(baseUrl, apiKey, id, original, expectTranscode)
+  await waitForVideoProcessing(baseUrl, apiKey, id, original, expectTranscode, processingTimeoutMs)
   return id
 }
 
@@ -143,15 +168,27 @@ async function waitForVideoProcessing(
   assetId: string,
   original: Buffer,
   expectTranscode: boolean,
+  processingTimeoutMs: number,
 ): Promise<void> {
   const headers = { 'x-api-key': apiKey }
-  const deadline = Date.now() + TRANSCODE_TIMEOUT_MS
+  const start = Date.now()
+  const deadline = start + processingTimeoutMs
+  let previewRequeued = false
   let thumbnailStatus: number | undefined
   let playbackStatus: number | undefined
   while (Date.now() < deadline) {
     const thumbnail = await fetch(`${baseUrl}/api/assets/${assetId}/thumbnail?size=preview`, { headers })
     thumbnailStatus = thumbnail.status
     await thumbnail.arrayBuffer()
+    if (processingTimeoutMs > TRANSCODE_TIMEOUT_MS &&
+        shouldRequeuePreview(thumbnail.status, Date.now() - start, previewRequeued)) {
+      // The isolated Immich server can miss a background thumbnail job after upload.
+      // Ask it to generate the real preview for this single synthetic asset; still
+      // require HTTP success and an exact-original playback match before starting.
+      await api(baseUrl, 'POST', '/assets/jobs', previewRequeueRequest(assetId), apiKey)
+      previewRequeued = true
+      log(`Requeued missing stress-test preview for ${assetId}`)
+    }
     // A preview is required anyway. Do not repeatedly download a large original
     // while the server is still generating its thumbnail.
     if (thumbnail.ok) {
@@ -164,7 +201,7 @@ async function waitForVideoProcessing(
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   throw new Error(
-    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${TRANSCODE_TIMEOUT_MS} ms` +
+    `Immich did not serve ${expectTranscode ? 'a transcode of' : 'the original'} video ${assetId} within ${processingTimeoutMs} ms` +
     ` (preview HTTP ${thumbnailStatus ?? 'not requested'}, playback HTTP ${playbackStatus ?? 'not requested'})`,
   )
 }

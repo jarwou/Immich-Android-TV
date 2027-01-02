@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { captureScreenPixels } from '../support/screen_pixels.js'
 import { Then, When } from '@cucumber/cucumber'
 import { Key } from '@giejay/android-e2e-runner/keys'
 import { byTag, byText, dpadSelect, pressKey, waitForVisible } from '@giejay/android-e2e-runner/ui'
@@ -75,4 +77,19 @@ When('I wait for {string} to be visible', async (text: string) => {
 
 Then('{string} is visible', async (tag: string) => {
   await waitForVisible(byTag(tag), 10_000)
+})
+
+Then('the installed candidate build identity is shown', async () => {
+  const row = $(byTag('pref_row_build_identity'))
+  const source = process.env.E2E_APK_BUILD_SHA
+  if (source) {
+    assert.match(source, /^[0-9a-f]{40}$/)
+    const expected = `9.0.0-optimised (169) · ${source.slice(0, 12)}`
+    assert.ok(await row.$(`android=new UiSelector().text("${expected}")`).isExisting(),
+      `Expected displayed APK build to match ${expected}`)
+  } else {
+    assert.ok(await row.$('android=new UiSelector().textMatches("9\\\\.0\\\\.0.* · ([0-9a-f]{12}|local)")').isExisting())
+  }
+  mkdirSync('reports/diagnostics', { recursive: true })
+  captureScreenPixels().savePng('reports/diagnostics/advanced-build-identity.png')
 })

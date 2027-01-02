@@ -1,10 +1,6 @@
 package nl.giejay.mediaslider.plugin
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -12,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Toast
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.zeuskartik.mediaslider.R
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
@@ -22,6 +17,7 @@ import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.overlay.SliderStyle
 import nl.giejay.mediaslider.view.MediaSliderController
 import nl.giejay.mediaslider.view.SlideshowDirection
+import nl.giejay.mediaslider.view.hasVideoPlaybackIntent
 
 private const val BAR_BOTTOM_MARGIN_DP = 22
 private const val PROGRESS_HEIGHT_DP = 3
@@ -50,6 +46,7 @@ class ControlsOverlayPlugin(
 
     private var handler: Handler? = null
     private var autoHide: ControlsAutoHide? = null
+    private val videoQualityButton = VideoQualityButton()
     private val videoReviewControls = VideoReviewControls(
         currentPlayer = { currentController?.currentPlayer },
         onScrubStart = { autoHide?.cancel() },
@@ -96,14 +93,12 @@ class ControlsOverlayPlugin(
         rootView.addView(built.rootContainer, barParams)
         wireButtonListeners(built)
     }
-
     override fun onLoadConfig(context: SliderViewPluginContext, config: MediaSliderConfiguration) {
         currentConfig = config
         currentController = context.controller
         refreshAppearance()
         updateBottomProgress(config, slideIndex = config.playback.startPosition)
     }
-
     override fun onPageSettled(
         context: SliderViewPluginContext,
         config: MediaSliderConfiguration,
@@ -121,6 +116,7 @@ class ControlsOverlayPlugin(
     }
 
     override fun onPageSelected(context: SliderViewPluginContext, sliderItemIndex: Int) {
+        videoQualityButton.dismiss()
         videoReviewControls.discardScrub()
     }
 
@@ -296,8 +292,9 @@ class ControlsOverlayPlugin(
             currentController?.toggleMute()
             rescheduleAutoHide()
         }
+        wireQualityButton(v)
         v.externalPlayerButton.setOnClickListener {
-            openInExternalPlayer(v.externalPlayerButton.context)
+            openInExternalPlayer(v.externalPlayerButton.context, currentItem)
         }
         v.intervalButton.setOnClickListener {
             val current = currentConfig?.playback?.interval ?: ControlsIntervalCycler.PRESETS.first()
@@ -331,6 +328,16 @@ class ControlsOverlayPlugin(
         }
         wireReviewActions(v)
         videoReviewControls.bind(v, allowSeekBarPlayPause = callbacks.openOnCenterKey)
+    }
+
+    private fun wireQualityButton(v: ControlsBarViews) {
+        v.qualityButton.setOnClickListener {
+            autoHide?.cancel()
+            videoQualityButton.show(v, currentConfig, currentItem?.mainItem, { quality ->
+                videoReviewControls.finishScrub()
+                currentController?.selectVideoQuality(quality)
+            }, ::rescheduleAutoHide)
+        }
     }
 
     private fun wireReviewActions(v: ControlsBarViews) {
@@ -373,6 +380,7 @@ class ControlsOverlayPlugin(
         v.showTrashButton(callbacks.allowTrashVideo && isVideoItem, currentController?.runningDirection)
         syncPlayPauseIcon()
         syncFavoriteIcon(item?.mainItem?.isFavorite == true)
+        videoQualityButton.update(v, cfg, item?.mainItem, currentController?.currentPlayer)
         v.wireFocusOrder(showSeekRow = isVideoItem)
         refreshAppearance()
         if (isVideoItem && v.rootContainer.visibility == View.VISIBLE) {
@@ -385,11 +393,14 @@ class ControlsOverlayPlugin(
 
     private fun syncPlayPauseIcon() {
         val v = views ?: return
-        val playing = currentController?.currentPlayer?.isPlaying == true
-        v.playPauseIcon.setImageResource(if (playing) R.drawable.ic_slider_pause else R.drawable.ic_slider_play)
-        v.playPauseButton.contentDescription = v.playPauseButton.context.getString(
+        val playing = currentController?.currentPlayer?.hasVideoPlaybackIntent() == true
+        val description = v.playPauseButton.context.getString(
             if (playing) R.string.media_pause else R.string.media_play,
         )
+        if (v.playPauseButton.contentDescription != description) {
+            v.playPauseIcon.setImageResource(if (playing) R.drawable.ic_slider_pause else R.drawable.ic_slider_play)
+            v.playPauseButton.contentDescription = description
+        }
     }
 
     private fun syncFavoriteIcon(isFavorite: Boolean) {
@@ -426,18 +437,10 @@ class ControlsOverlayPlugin(
     }
 
     private fun updateVideoProgress() {
-        views?.let(videoReviewControls::update)
-    }
-
-    private fun openInExternalPlayer(context: Context) {
-        val url = currentItem?.url ?: return
-        val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(url), "video/*") }
-        val chooser = Intent.createChooser(intent, context.getString(R.string.open_in_external_player))
-        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(chooser)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.no_external_player_found, Toast.LENGTH_SHORT).show()
+        syncPlayPauseIcon()
+        views?.let {
+            videoReviewControls.update(it)
+            videoQualityButton.update(it, currentConfig, currentItem?.mainItem, currentController?.currentPlayer)
         }
     }
 
@@ -467,6 +470,7 @@ class ControlsOverlayPlugin(
     }
 
     private fun cleanup() {
+        videoQualityButton.dismiss()
         videoReviewControls.reset()
         autoHide?.cancel()
         stopVideoPolling()

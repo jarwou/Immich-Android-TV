@@ -98,6 +98,7 @@ internal class SlideshowVideoPages {
 internal fun ExoPlayerView.discardPreload() {
     if (playbackActive) return
     videoPlayback.clear()
+    clearPoster()
     getPlayer()?.let {
         it.playWhenReady = false
         it.stop()

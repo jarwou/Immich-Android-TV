@@ -44,4 +44,15 @@
     <string name="slider_controls_speed">Скорость воспроизведения</string>
     <string name="slider_speed_description">Скорость воспроизведения: %1$s</string>
     <string name="slider_controls_album_review">Добавить в альбом</string>
+    <string name="slider_scrub_on">Точный поиск: Вкл.</string>
+    <string name="slider_scrub_off">Точный поиск: Выкл.</string>
+    <string name="slider_video_quality">Качество видео</string>
+    <string name="slider_quality_auto">Авто 4K</string>
+    <string name="slider_quality_auto_option">Авто (предпочитать исходное 4K)</string>
+    <string name="slider_quality_original">Оригинал</string>
+    <string name="slider_quality_live">Поток</string>
+    <string name="slider_quality_live_option">Транскодирование в реальном времени</string>
+    <string name="slider_quality_server">Сервер</string>
+    <string name="slider_quality_description">Качество видео: %1$s</string>
+    <string name="slider_quality_resolution">Качество видео: %1$s, %2$d × %3$d</string>
 </resources>

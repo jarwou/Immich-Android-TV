@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.giejay.mediaslider.adapter.ScreenSlidePagerAdapter
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import nl.giejay.mediaslider.config.VideoQuality
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.plugin.SliderViewPlugin
@@ -108,6 +109,7 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
             playButtonView = playButton,
             controllerRootView = this,
             onShuffleItems = ::shuffleItems,
+            onVideoQualityChanged = ::changeVideoQuality,
         )
         playButton.setOnClickListener { controller.toggleSlideshow(true) }
     }
@@ -277,15 +279,37 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         }
         controller.setCurrentPlayer(player)
         val reused = videoPreloader.pages.activate(
-            index, viewTag, config.playback.preferLiveVideo && sliderItem.mainItem.liveVideoUrl != null,
+            index, viewTag, config.videoQuality.allowsLivePreload(sliderItem.mainItem, config.playback.preferLiveVideo),
         )
+        viewTag.onActivated(config)
         if (!reused) player.seekTo(0, 0)
-        if (player.playbackState == Player.STATE_IDLE && sliderItem.url != null) {
-            viewTag.videoPlayback.prepare(sliderItem.mainItem, config.playback, defaultExoFactory, player)
+        if (sliderItem.url != null && (player.playbackState == Player.STATE_IDLE ||
+                viewTag.videoPlayback.preparedMode != config.videoQuality.selected)) {
+            viewTag.prepareVideo(sliderItem.mainItem, config.playback, defaultExoFactory, config.videoQuality)
         }
         if (!config.playback.isVideoSoundEnable) player.volume = 0f
         player.playWhenReady = true
         controller.configureController(sliderItem, index)
+    }
+
+    private fun changeVideoQuality(quality: VideoQuality) {
+        val index = mPager.currentItem
+        val item = config.items.getOrNull(index)?.takeIf { it.mainItem.qualitySources != null }
+        val view = mPager.videoPageAt(index)
+        val player = view?.getPlayer()
+        if (item == null || view == null || player == null) return
+        if (config.videoQuality.selected == quality) return
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = player.playWhenReady
+        videoPreloader.cancel()
+        config.videoQuality.select(quality)
+        view.startupFrames.restartTiming()
+        videoPreloader.pages.activate(
+            index, view, config.videoQuality.allowsLivePreload(item.mainItem, config.playback.preferLiveVideo),
+        )
+        view.prepareVideo(item.mainItem, config.playback, defaultExoFactory, config.videoQuality, position)
+        player.playWhenReady = playWhenReady
+        controller.configureController(item, index)
     }
 
     private fun settleImagePage(sliderItem: SliderItemViewHolder, index: Int) {

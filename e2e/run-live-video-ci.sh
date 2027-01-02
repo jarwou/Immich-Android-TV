@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 mkdir -p reports/diagnostics
-rm -f "$RUNNER_TEMP/e2e-infra-failure"
+rm -f "$RUNNER_TEMP/e2e-infra-failure" "$RUNNER_TEMP/e2e-started" "$RUNNER_TEMP/e2e-config-failure"
 # Do not begin an Appium session during the burst of reconnects immediately after boot.
 stable=0
 for attempt in {1..60}; do
@@ -21,13 +21,33 @@ if (( stable < 5 )); then
     echo "::error::Emulator did not stabilise"
     exit 1
 fi
+# Check the emulator can use the full host allocation before starting the
+# real software encoder. Restricting QEMU to two CPUs caused decoder starvation.
+if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
+    python3 support/runner_cpu_partition.py --verify-tv
+fi
+# The alternative graphics experiment requires the active GLES adapter, not
+# merely a requested emulator flag or the unused guest Vulkan implementation.
+if [[ "${E2E_EMULATOR_GPU:-swiftshader}" == swangle ]]; then
+    if ! adb shell wm size | tee reports/diagnostics/display-size.txt ||
+       ! adb shell dumpsys SurfaceFlinger > reports/diagnostics/surface-flinger.txt; then
+        touch "$RUNNER_TEMP/e2e-infra-failure"
+        echo "::error::Could not inspect the emulator graphics adapter"
+        exit 1
+    fi
+    if ! python3 support/verify_graphics_backend.py reports/diagnostics/surface-flinger.txt; then
+        touch "$RUNNER_TEMP/e2e-config-failure"
+        echo "::error::Requested ANGLE/SwiftShader GLES backend was not verified; playback tests not started"
+        exit 1
+    fi
+fi
 touch "$RUNNER_TEMP/e2e-started"
 
 # Keep player and crash logs even if UiAutomator disconnects. Only collect relevant tags.
 logfile="reports/diagnostics/logcat-$(date -u +%Y%m%dT%H%M%S).log"
 (
     while true; do
-        adb logcat -v threadtime -s VideoPlaybackSource:D SlideshowPreload:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
+        adb logcat -v threadtime -s VideoPlaybackSource:D SlideshowPreload:D VideoStartup:D LandscapeRotation:D ExoPlayerImplInternal:E AndroidRuntime:E MediaCodec:E >> "$logfile" 2>&1 || true
         sleep 1
     done
 ) &
@@ -42,6 +62,9 @@ if [[ "${E2E_STRESS_MODE:-}" == live ]]; then
             if (( ${#servers[@]} == 1 )); then
                 server="${servers[0]}"
                 docker inspect --format 'Encoder CPU quota (NanoCPUs): {{.HostConfig.NanoCpus}}' "$server" || true
+                docker inspect --format 'Encoder CPU set: {{.HostConfig.CpusetCpus}}' "$server" || true
+                docker inspect --format 'Encoder CPU shares: {{.HostConfig.CpuShares}}' "$server" || true
+                cat /proc/pressure/cpu || true
                 docker exec "$server" find /data/encoded-video -type f -name 'seg_*.m4s' \
                     -printf 'SEGMENT %T@ %s %p\n' 2>/dev/null || true
                 date -u +%FT%TZ
@@ -68,7 +91,9 @@ trap cleanup EXIT
 feature="${1:-live_video}"
 if [[ "$feature" == regression-* ]]; then
     case "$feature" in
-        regression-review) suites=(video_review review_album trash_video live_video vertical_video slideshow_chrome) ;;
+        regression-review) suites=(video_review review_album trash_video live_video vertical_video live_portrait_rotation landscape_rotation landscape_rotation_cold landscape_direct landscape_quality slideshow_chrome) ;;
+        regression-legacy-live) suites=(live_video vertical_video) ;;
+        regression-portrait) suites=(live_portrait_rotation landscape_rotation landscape_rotation_cold landscape_direct landscape_quality live_video vertical_video) ;;
         regression-scrub-videos) suites=(video_review asset_feeds) ;;
         regression-navigation) suites=(navigation settings_navigation content_focus timeline) ;;
         regression-albums) suites=(album_group_by_day album_item_count album_photo_layout album_picker_focus albums browse_album) ;;
@@ -101,8 +126,10 @@ node --input-type=module -e '
     }
 ' || true
 grep -h "measured review playback" reports/runs/*/logs/video_review-*.log 2>/dev/null || true
+# Include grouped regression and cold-switch logs, not just the standalone rotation feature.
+grep -hE "LANDSCAPE ROTATION|COLD SWITCH|STARTUP TIMING" reports/runs/*/logs/*.log 2>/dev/null || true
 grep -hE "STRESS RESULT|Live first-frame latency|Clip transition took" reports/runs/*/logs/playback*.log 2>/dev/null || true
-grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous" reports/diagnostics/logcat-*.log 2>/dev/null || true
+grep -hE "Live first frame in|Live state=|Preloading adjacent|Using prepared|Retained previous|Selected visible|Decoded frame comparison|Direct state=|Direct video size:" reports/diagnostics/logcat-*.log 2>/dev/null || true
 # The runner labels scenarios passing on retry as flaky and exits successfully.
 # Preserve that evidence: a recovered device connection is allowed, an app assertion is not.
 if (( status == 0 )); then
@@ -126,8 +153,36 @@ if (( status == 0 )); then
     ' || status=$?
 fi
 adb shell dumpsys media.metrics > reports/diagnostics/decoder-metrics.txt 2>&1 || true
+# A failed playback assertion can occur before the feature's final metrics step.
+# Emit the decoder counts regardless of outcome; retain the full dump as an artifact.
+if [[ "${E2E_STRESS_MODE:-}" =~ ^(live|paced|prepared)$ ]]; then
+    python3 support/decoder_metrics.py reports/diagnostics/decoder-metrics.txt
+fi
 if [[ -f reports/diagnostics/live-encoder.log ]]; then
     grep "^SEGMENT " reports/diagnostics/live-encoder.log | sort -u || true
+    grep '^Encoder CPU' reports/diagnostics/live-encoder.log | sort -u || true
+    grep '^some avg10=' reports/diagnostics/live-encoder.log | tail -12 || true
+    grep -E '^[[:space:]]*[0-9]+[[:space:]]+[0-9.]+[[:space:]]+ffmpeg' reports/diagnostics/live-encoder.log | head -10 || true
+fi
+if [[ "${E2E_IMMICH_CPU_SHARES:-0}" != 0 ]] &&
+   ! grep -Fxq "Encoder CPU shares: $E2E_IMMICH_CPU_SHARES" reports/diagnostics/live-encoder.log; then
+    echo "::error::The requested test server CPU shares were not verified"
+    status=1
+fi
+# Do not report success on the isolated profile unless the actual Docker server
+# was observed with the requested affinity and no accidental CPU time quota.
+if [[ -n "${E2E_IMMICH_CPUSET:-}" ]]; then
+    encoder_log=reports/diagnostics/live-encoder.log
+    if ! grep -Fxq "Encoder CPU set: $E2E_IMMICH_CPUSET" "$encoder_log" ||
+       ! grep -Fxq "Encoder CPU quota (NanoCPUs): 0" "$encoder_log"; then
+        echo "::error::The requested encoder CPU partition was not verified"
+        status=1
+    fi
+fi
+if [[ -n "${E2E_IMMICH_CPUSET:-}" ]] &&
+   ! python3 support/runner_cpu_partition.py --verify-tv; then
+    echo "::error::The virtual TV lost access to its host CPUs"
+    status=1
 fi
 if (( status != 0 )); then
     # Only retry when every failed scenario is demonstrably a test-device connection failure.
