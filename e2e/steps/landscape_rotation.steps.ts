@@ -8,12 +8,13 @@ import { eventually, pressKey } from '@giejay/android-e2e-runner/ui'
 import { startPreparedHlsProxy, type CachedHlsProxy, type CachedAsset } from '../support/cached_hls.js'
 import { deviceServerUrl, immichUrl } from '../support/immich.js'
 import { seedLandscapeRotation, seedLandscapeSwitchAlbum, type LandscapeMode } from '../support/landscape_hls_fixture.js'
-import { hasCyanLandscapeTop, landscapeMarker, landscapeOrientation, type LandscapeOrientation } from '../support/landscape_rotation_probe.js'
+import { hasBlueLandscapeTop, hasCyanLandscapeTop, landscapeMarker, landscapeOrientation, type LandscapeOrientation } from '../support/landscape_rotation_probe.js'
 import { captureScreenPixels, type CapturedScreenPixels } from '../support/screen_pixels.js'
 import type { ImmichWorld } from '../support/world.js'
 
 const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
 const switchStreams = new WeakMap<ImmichWorld, [string, string]>()
+const switchDestinationCyan = new WeakMap<ImmichWorld, boolean>()
 const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'startup-delayed', 'startup-switch-delayed']
 
 Given('the Immich server has album {string} with landscape rotation case {string}',
@@ -36,9 +37,10 @@ async function installProxy(world: ImmichWorld, streams: CachedAsset[], recorded
 
 Given('the Immich server has album {string} with a cold next landscape clip',
   { timeout: 600_000 }, async function (this: ImmichWorld, albumName: string) {
-    const { album, streams } = await seedLandscapeSwitchAlbum(albumName, this.requireApiKey())
+    const { album, streams, destinationCyan } = await seedLandscapeSwitchAlbum(albumName, this.requireApiKey())
     this.seededAlbums.push(album)
     switchStreams.set(this, [streams[0].basePath, streams[1].basePath])
+    switchDestinationCyan.set(this, destinationCyan)
     await installProxy(this, streams, true)
   },
 )
@@ -49,11 +51,13 @@ When('I select the cold next landscape clip', { timeout: 20_000 }, async functio
   assert.ok(streams && proxy, 'Expected the two-clip test proxy')
   log(`COLD SWITCH: expected first=${streams[0]}, second=${streams[1]}, segment hits=${JSON.stringify([...proxy.segmentHits])}`)
   assert.ok((proxy.segmentHits.get(streams[0]) ?? 0) > 0, 'The first clip must have decoded HLS')
-  await eventually('first blue clip has replaced its preview with decoded video', async () => {
+  const destinationCyan = switchDestinationCyan.get(this)
+  assert.notEqual(destinationCyan, undefined, 'Expected destination colour')
+  await eventually('first clip has replaced its preview with decoded video', async () => {
     const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
     if (!logs.includes('Selected visible decoded frame in')) return false
     const first = captureScreenPixels()
-    return landscapeOrientation(first) === 'upright' && !hasCyanLandscapeTop(first)
+    return landscapeOrientation(first) === 'upright' && (destinationCyan ? hasBlueLandscapeTop(first) : hasCyanLandscapeTop(first))
   }, 8_000)
   assert.equal(proxy.segmentHits.get(streams[1]), 0, 'The destination must not have media cached')
   const preload = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'SlideshowPreload:D')
@@ -63,15 +67,17 @@ When('I select the cold next landscape clip', { timeout: 20_000 }, async functio
   await pressKey(Key.Right)
 })
 
-Then('the cyan destination preview is visible before its first delayed segment', { timeout: 15_000 },
+Then('the distinct destination preview is visible before its first delayed segment', { timeout: 15_000 },
   async function (this: ImmichWorld) {
     const streams = switchStreams.get(this)
     const proxy = proxies.get(this)
     assert.ok(streams && proxy)
+    const destinationCyan = switchDestinationCyan.get(this)
+    assert.notEqual(destinationCyan, undefined, 'Expected destination colour')
     await eventually('new clip preview displayed during its cold HLS wait', async () => {
       const screen = captureScreenPixels()
       const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D', 'VideoPlaybackSource:D')
-      if (hasCyanLandscapeTop(screen) && landscapeOrientation(screen) === 'upright' &&
+      if ((destinationCyan ? hasCyanLandscapeTop(screen) : hasBlueLandscapeTop(screen)) && landscapeOrientation(screen) === 'upright' &&
           landscapeMarker(screen) === 'red' && proxy.segmentHits.get(streams[1]) === 0 &&
           !logs.includes('Live first frame in') && !logs.includes('Selected visible decoded frame in')) {
         captureOrientationEvidence(screen, 'startup-switch-delayed', 'poster-before-video')
@@ -132,8 +138,10 @@ function captureOrientationEvidence(screen: CapturedScreenPixels, mode: string, 
 }
 
 Then('the labelled landscape video {string} renders upright moving frames', { timeout: 105_000 },
-  async (mode: string) => {
+  async function (this: ImmichWorld, mode: string) {
     assert.ok(modes.includes(mode))
+    const destinationCyan = switchDestinationCyan.get(this)
+    if (mode === 'startup-switch-delayed') assert.notEqual(destinationCyan, undefined, 'Expected destination colour')
     await eventually('a decoded video frame has replaced the preview', async () => {
       const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoStartup:D')
       return logs.includes('Selected visible decoded frame in')
@@ -151,7 +159,7 @@ Then('the labelled landscape video {string} renders upright moving frames', { ti
       await eventually('both red and green markers on actual landscape video frames', async () => {
         const screen = captureScreenPixels()
         const orientation = landscapeOrientation(screen)
-        if (mode === 'startup-switch-delayed' && !hasCyanLandscapeTop(screen)) return false
+        if (mode === 'startup-switch-delayed' && !(destinationCyan ? hasCyanLandscapeTop(screen) : hasBlueLandscapeTop(screen))) return false
         const marker = landscapeMarker(screen)
         screenshotCount++
         if (mode.startsWith('direct-')) {
@@ -198,6 +206,7 @@ After(async function (this: ImmichWorld) {
   } finally {
     proxies.delete(this)
     switchStreams.delete(this)
+    switchDestinationCyan.delete(this)
     await proxy.close()
   }
 })

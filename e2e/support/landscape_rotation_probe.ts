@@ -29,10 +29,16 @@ export function landscapeMarker(screen: ScreenPixels): LandscapeMarker {
   return 'unknown'
 }
 
-/** Cyan is unique to the destination clip; blue is the clip being left. */
+/** Two points identify the cyan clip, irrespective of its album position. */
 export function hasCyanLandscapeTop(screen: ScreenPixels): boolean {
   return [screen.at(0.35, 0.30), screen.at(0.65, 0.30)]
     .every(pixel => pixel.g - pixel.r > GAP && pixel.b - pixel.r > GAP)
+}
+
+/** Reject mixed cyan/blue, blank and transition frames when expecting the blue clip. */
+export function hasBlueLandscapeTop(screen: ScreenPixels): boolean {
+  return [screen.at(0.35, 0.30), screen.at(0.65, 0.30)]
+    .every(pixel => blue(pixel) && pixel.g - pixel.r <= GAP)
 }
 
 type VideoProbe = {

@@ -66,7 +66,7 @@ Feature: Landscape 180-degree rotation on phone footage
     Then the live player has rendered a first frame
     And the live player reports a 1920 by 1080 video
     When I select the cold next landscape clip
-    Then the cyan destination preview is visible before its first delayed segment
+    Then the distinct destination preview is visible before its first delayed segment
     And the live player has rendered a first frame
     And the live player reports a 1920 by 1080 video
     And both landscape clips requested their own HLS media

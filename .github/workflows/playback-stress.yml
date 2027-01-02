@@ -24,9 +24,9 @@ jobs:
       ENCODER_BASELINE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[encoder-baseline]') }}
       RECORDED_LIVE_60: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[recorded-live-60]') }}
       GPU_BACKEND_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-backend-check]') }}
-      VERIFIED_V9_COMMIT: bfe6560dd5500a2614f05f2abd3e9a0b43227487
-      VERIFIED_V9_RUN_ID: "53153745880"
-      VERIFIED_V9_APK_SHA256: f74f60f1cf0b1854e27b252a871b2b3dc041005891b55638fe4026081c055a4d
+      VERIFIED_V9_COMMIT: 4869276e01947bce86dc35b1b73fd280c95602e9
+      VERIFIED_V9_RUN_ID: "53223544502"
+      VERIFIED_V9_APK_SHA256: cc187a051af4273ea44b7068ffbb57974bbd9a80afeb954cb36f25e6b2e20855
     outputs:
       test_matrix: ${{ steps.test_matrix.outputs.matrix }}
       max_parallel: ${{ steps.test_matrix.outputs.max_parallel }}
