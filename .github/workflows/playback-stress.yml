@@ -50,6 +50,7 @@ jobs:
           SCRUB_VIDEOS_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-videos-check]') }}
           PORTRAIT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[portrait-check]') }}
           LANDSCAPE_DIRECT_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-direct-check]') }}
+          VIDEO_QUALITY_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[video-quality-check]') }}
           LANDSCAPE_COLD_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-cold-check]') }}
           LANDSCAPE_CHECK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[landscape-check]') }}
           SCRUB_FULL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[scrub-regression]') }}

@@ -48,4 +48,13 @@
     <string name="slider_controls_album_review">添加到相册</string>
     <string name="slider_scrub_on">精细定位：开</string>
     <string name="slider_scrub_off">精细定位：关</string>
+    <string name="slider_video_quality">视频质量</string>
+    <string name="slider_quality_auto">自动 4K</string>
+    <string name="slider_quality_auto_option">自动（优先原生 4K）</string>
+    <string name="slider_quality_original">原始画质</string>
+    <string name="slider_quality_live">实时</string>
+    <string name="slider_quality_live_option">实时转码</string>
+    <string name="slider_quality_server">服务器</string>
+    <string name="slider_quality_description">视频质量：%1$s</string>
+    <string name="slider_quality_resolution">视频质量：%1$s，%2$d × %3$d</string>
 </resources>

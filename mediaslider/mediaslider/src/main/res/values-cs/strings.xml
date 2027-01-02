@@ -48,4 +48,13 @@
     <string name="slider_controls_album_review">Přidat do alba</string>
     <string name="slider_scrub_on">Posun: Zap.</string>
     <string name="slider_scrub_off">Posun: Vyp.</string>
+    <string name="slider_video_quality">Kvalita videa</string>
+    <string name="slider_quality_auto">Auto 4K</string>
+    <string name="slider_quality_auto_option">Auto (upřednostnit nativní 4K)</string>
+    <string name="slider_quality_original">Originál</string>
+    <string name="slider_quality_live">Živě</string>
+    <string name="slider_quality_live_option">Překódování v reálném čase</string>
+    <string name="slider_quality_server">Server</string>
+    <string name="slider_quality_description">Kvalita videa: %1$s</string>
+    <string name="slider_quality_resolution">Kvalita videa: %1$s, %2$d × %3$d</string>
 </resources>

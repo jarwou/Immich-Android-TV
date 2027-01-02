@@ -46,4 +46,13 @@
     <string name="slider_controls_album_review">Ajouter à un album</string>
     <string name="slider_scrub_on">Précision : Oui</string>
     <string name="slider_scrub_off">Précision : Non</string>
+    <string name="slider_video_quality">Qualité vidéo</string>
+    <string name="slider_quality_auto">Auto 4K</string>
+    <string name="slider_quality_auto_option">Auto (préférer la 4K native)</string>
+    <string name="slider_quality_original">Original</string>
+    <string name="slider_quality_live">Direct</string>
+    <string name="slider_quality_live_option">Transcodage en direct</string>
+    <string name="slider_quality_server">Serveur</string>
+    <string name="slider_quality_description">Qualité vidéo : %1$s</string>
+    <string name="slider_quality_resolution">Qualité vidéo : %1$s, %2$d × %3$d</string>
 </resources>

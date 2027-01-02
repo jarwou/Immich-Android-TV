@@ -8,17 +8,33 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import nl.giejay.mediaslider.config.PlaybackConfig
+import nl.giejay.mediaslider.config.VideoQuality
+import nl.giejay.mediaslider.config.VideoQualitySession
+import nl.giejay.mediaslider.config.VideoSource
+import nl.giejay.mediaslider.config.VideoSourceKind
 import nl.giejay.mediaslider.model.SliderItem
 import timber.log.Timber
 
 private const val LIVE_LOG_TAG = "VideoPlaybackSource"
 
-/** Owns the live stream selection and one-time fallback for a single video view. */
+/** Owns source selection and bounded fallbacks, never two active players for one page. */
 internal class VideoPlaybackSource {
+    private data class Playback(
+        val itemId: String,
+        val quality: VideoQualitySession,
+        val factory: DefaultHttpDataSource.Factory,
+        val player: ExoPlayer,
+    )
+    private var playback: Playback? = null
+    private var remaining: List<VideoSource> = emptyList()
+    private var source: VideoSource? = null
     private var liveVideoFailed = false
-    private var directPlaybackFallback: (() -> Unit)? = null
-    private var liveFirstFrameStartMs: Long? = null
-    val isLive: Boolean get() = directPlaybackFallback != null
+    private var firstFrameStartMs: Long? = null
+    var preparedMode: VideoQuality? = null
+        private set
+    val isLive: Boolean get() = source?.kind == VideoSourceKind.LIVE
+    val isAutoNative: Boolean get() = preparedMode == VideoQuality.AUTO && source?.kind == VideoSourceKind.ORIGINAL
+    val canFallback: Boolean get() = remaining.isNotEmpty()
 
     @OptIn(UnstableApi::class)
     fun prepare(
@@ -26,38 +42,51 @@ internal class VideoPlaybackSource {
         config: PlaybackConfig,
         factory: DefaultHttpDataSource.Factory,
         player: ExoPlayer,
+        quality: VideoQualitySession,
     ) {
-        val directUrl = item.url ?: return
-        val liveUrl = item.liveVideoUrl
+        if (quality.selected == VideoQuality.LIVE && preparedMode != VideoQuality.LIVE) liveVideoFailed = false
         clear()
-        if (config.preferLiveVideo && !liveVideoFailed && liveUrl != null) {
-            directPlaybackFallback = {
-                // Keep the current position when a live stream fails during playback.
-                val position = player.currentPosition.coerceAtLeast(0L)
-                MediaSliderView.prepareMedia(directUrl, player, factory)
-                player.seekTo(position)
-            }
-            liveFirstFrameStartMs = SystemClock.elapsedRealtime()
-            Timber.tag(LIVE_LOG_TAG).d("Preparing live video stream")
-            MediaSliderView.prepareMedia(liveUrl, player, factory, liveVideo = true)
-        } else {
-            Timber.tag(LIVE_LOG_TAG).d("Preparing direct video")
-            MediaSliderView.prepareMedia(directUrl, player, factory)
-        }
+        playback = Playback(item.id, quality, factory, player)
+        preparedMode = quality.selected
+        remaining = quality.sources(item, config.preferLiveVideo)
+            .filterNot { it.kind == VideoSourceKind.LIVE && liveVideoFailed }
+        prepareNext(0L)
     }
 
     @OptIn(UnstableApi::class)
-    fun tryFallback(error: PlaybackException): Boolean {
-        val fallback = directPlaybackFallback ?: return false
-        clear()
-        liveVideoFailed = true
-        val cause = error.cause
-        val responseCode = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        Timber.tag(LIVE_LOG_TAG).w(
-            "Live video stream failed; falling back to normal playback (%s, cause=%s, HTTP=%s)",
-            error.errorCodeName, cause?.javaClass?.simpleName, responseCode,
-        )
-        fallback()
+    private fun prepareNext(position: Long) {
+        val session = playback ?: return
+        val next = remaining.firstOrNull() ?: return
+        remaining = remaining.drop(1)
+        source = next
+        firstFrameStartMs = SystemClock.elapsedRealtime()
+        Timber.tag(LIVE_LOG_TAG).d(if (isLive) "Preparing live video stream" else "Preparing direct video")
+        Timber.tag(LIVE_LOG_TAG).d("Source route=%s selection=%s", next.kind, preparedMode)
+        MediaSliderView.prepareMedia(next.url, session.player, session.factory, liveVideo = isLive)
+        if (position > 0L) session.player.seekTo(position)
+    }
+
+    @OptIn(UnstableApi::class)
+    fun tryFallback(error: PlaybackException?, reason: String, beforeFallback: () -> Unit): Boolean {
+        val session = playback ?: return false
+        if (remaining.isEmpty()) return false
+        if (isAutoNative) session.quality.markNativeFailed(session.itemId)
+        if (isLive) {
+            liveVideoFailed = true
+            val cause = error?.cause
+            val responseCode = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            Timber.tag(LIVE_LOG_TAG).w(
+                "Live video stream failed; falling back to normal playback (%s, cause=%s, HTTP=%s)",
+                reason, cause?.javaClass?.simpleName, responseCode,
+            )
+        } else {
+            Timber.tag(LIVE_LOG_TAG).w("Auto native fallback: %s", reason)
+        }
+        val position = session.player.currentPosition.coerceAtLeast(0L)
+        beforeFallback()
+        session.player.stop()
+        session.player.clearMediaItems()
+        prepareNext(position)
         return true
     }
 
@@ -72,14 +101,18 @@ internal class VideoPlaybackSource {
     }
 
     fun onRenderedFirstFrame() {
-        liveFirstFrameStartMs?.let {
-            Timber.tag(LIVE_LOG_TAG).d("Live first frame in %d ms", SystemClock.elapsedRealtime() - it)
+        firstFrameStartMs?.let {
+            val path = if (isLive) "Live" else "Direct"
+            Timber.tag(LIVE_LOG_TAG).d("%s first frame in %d ms", path, SystemClock.elapsedRealtime() - it)
         }
-        liveFirstFrameStartMs = null
+        firstFrameStartMs = null
     }
 
     fun clear() {
-        directPlaybackFallback = null
-        liveFirstFrameStartMs = null
+        playback = null
+        remaining = emptyList()
+        source = null
+        firstFrameStartMs = null
+        preparedMode = null
     }
 }

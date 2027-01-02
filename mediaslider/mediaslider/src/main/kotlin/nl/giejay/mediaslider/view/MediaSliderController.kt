@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.viewpager.widget.ViewPager
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
+import nl.giejay.mediaslider.config.VideoQuality
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.plugin.ControllerPluginContext
@@ -33,6 +34,7 @@ class MediaSliderController(
     private val pager: ViewPager,
     private val playButtonView: View,
     private val controllerRootView: View,
+    private val onVideoQualityChanged: (VideoQuality) -> Unit = {},
     private val onShuffleItems: () -> Unit = {},
 ) {
     private lateinit var config: MediaSliderConfiguration
@@ -168,6 +170,8 @@ class MediaSliderController(
     }
 
     fun shuffleItems() = onShuffleItems()
+
+    fun selectVideoQuality(quality: VideoQuality) = onVideoQualityChanged(quality)
 
     fun goToNextAsset() {
         val count = pager.adapter?.count ?: 0

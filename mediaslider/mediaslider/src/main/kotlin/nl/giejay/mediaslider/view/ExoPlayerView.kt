@@ -7,6 +7,7 @@ import android.view.SurfaceView
 import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -18,6 +19,7 @@ import com.zeuskartik.mediaslider.R
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.config.PlaybackConfig
+import nl.giejay.mediaslider.config.VideoQualitySession
 import nl.giejay.mediaslider.model.LivePortraitRotation
 import nl.giejay.mediaslider.model.SliderItem
 import timber.log.Timber
@@ -57,12 +59,14 @@ class ExoPlayerView(
     private var renderedFrame = false
     private var selectionStartMs: Long? = null
     private val landscapeProbe = LiveLandscapeFrameProbe()
+    private val nativeWatchdog = NativeStartupWatchdog()
     internal var playbackActive = false
         set(value) {
             if (field == value) return
             field = value
             selectionStartMs = if (value) SystemClock.elapsedRealtime() else null
             if (!value) landscapeProbe.cancelPending()
+            updateNativeWatchdog()
         }
 
     init {
@@ -99,11 +103,20 @@ class ExoPlayerView(
         if (!config.playback.isVideoSoundEnable) player?.volume = 0f
         initialVideoSurface(orientation, surfaceViewFailed)?.let { showOn(it, config) }
 
+        player?.addAnalyticsListener(NativeTrackDiagnostics())
         player?.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 // Also called without tracks when the player is reset; the next stream decides then.
                 if (tracks.isEmpty) resetFrameProbe()
                 presentation.onTracksChanged(tracks) { showOn(it, config) }
+                tracks.reportVideoCapabilities()
+                if (videoPlayback.isAutoNative && tracks.hasUnsupportedNativeVideo()) {
+                    post {
+                        if (playbackActive && videoPlayback.isAutoNative && player?.currentTracks == tracks) {
+                            fallback(config, null, "unsupported video track")
+                        }
+                    }
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -125,6 +138,10 @@ class ExoPlayerView(
                 }
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                updateNativeWatchdog()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (playbackActive) listener.onIsPlayingChanged(isPlaying)
             }
@@ -135,23 +152,18 @@ class ExoPlayerView(
             }
 
             override fun onRenderedFirstFrame() {
+                nativeWatchdog.cancel()
                 videoPlayback.onRenderedFirstFrame()
                 renderedFrame = true
                 awaitingFirstFrame = false
                 if (playbackActive) finishFirstFrame(config) else if (!probeLiveLandscapeRotation) poster.hide()
             }
 
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            override fun onPlayerError(error: PlaybackException) {
                 if (!playbackActive) {
                     Timber.tag("SlideshowPreload").w("Offscreen video failed: %s", error.errorCodeName)
                     discardPreload()
-                } else if (videoPlayback.isLive) {
-                    presentation.onTracksChanged(Tracks.EMPTY) { showOn(it, config) }
-                    resetFrameProbe()
-                    awaitingFirstFrame = true
-                    poster.show()
-                    videoPlayback.tryFallback(error)
-                } else {
+                } else if (!fallback(config, error, error.errorCodeName)) {
                     player?.let { current ->
                         if (!onPlayerError(current, error)) listener.onPlayerError(error)
                     }
@@ -162,17 +174,62 @@ class ExoPlayerView(
 
     /** Prepare the page and its own upright preview together, including offscreen preload. */
     @OptIn(UnstableApi::class)
-    internal fun prepareVideo(item: SliderItem, config: PlaybackConfig, factory: DefaultHttpDataSource.Factory) {
+    internal fun prepareVideo(
+        item: SliderItem,
+        config: PlaybackConfig,
+        factory: DefaultHttpDataSource.Factory,
+        quality: VideoQualitySession,
+        position: Long = 0L,
+    ) {
         val current = player ?: return
+        nativeWatchdog.cancel()
         resetFrameProbe()
         awaitingFirstFrame = true
-        poster.load(item.thumbnailUrl)
-        videoPlayback.prepare(item, config, factory, current)
+        if (poster.preview == null) poster.load(item.thumbnailUrl) else {
+            poster.show()
+            poster.reportIfVisible()
+        }
+        if (current.playbackState != Player.STATE_IDLE) {
+            current.stop()
+            current.clearMediaItems()
+        }
+        videoPlayback.prepare(item, config, factory, current, quality)
+        if (position > 0L) current.seekTo(position)
+        updateNativeWatchdog()
+    }
+
+    internal fun restartSelectionTiming() {
+        selectionStartMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun fallback(config: MediaSliderConfiguration, error: PlaybackException?, reason: String): Boolean {
+        return videoPlayback.tryFallback(error, reason) {
+            nativeWatchdog.cancel()
+            presentation.onTracksChanged(Tracks.EMPTY) { showOn(it, config) }
+            resetFrameProbe()
+            awaitingFirstFrame = true
+            poster.show()
+        }
+    }
+
+    private fun updateNativeWatchdog() {
+        val waiting = playbackActive && videoPlayback.isAutoNative && videoPlayback.canFallback &&
+            !renderedFrame && player?.playWhenReady == true
+        nativeWatchdog.update(waiting) {
+            if (playbackActive && videoPlayback.isAutoNative && !renderedFrame && player?.playWhenReady == true) {
+                videoPlayback.tryFallback(null, "no rendered native frame") {
+                    resetFrameProbe()
+                    awaitingFirstFrame = true
+                    poster.show()
+                }
+            }
+        }
     }
 
     /** An offscreen first frame may have arrived before the page becomes visible. */
     internal fun onActivated(config: MediaSliderConfiguration) {
         poster.reportIfVisible()
+        updateNativeWatchdog()
         if (renderedFrame) finishFirstFrame(config)
     }
 
@@ -238,6 +295,7 @@ class ExoPlayerView(
         presentation.release()
         clearPoster()
         landscapeProbe.release()
+        nativeWatchdog.release()
         videoPlayback.clear()
         player?.release()
         player = null

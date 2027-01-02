@@ -1,5 +1,6 @@
 package nl.giejay.android.tv.immich.shared.util
 
+import nl.giejay.mediaslider.config.VideoQualitySources
 import nl.giejay.mediaslider.model.SliderItem
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
@@ -128,14 +129,21 @@ fun Asset.toSliderItem(
         ApiUtil.getThumbnailUrl(hostName, this.id, "preview", loadEditedPhoto),
         isPanorama = this.isPanoramaImage(),
         isFavorite = this.isFavorite,
-        livePortraitRotation = if (!forceOriginalVideo) livePortraitRotation() else null,
-        probeLiveLandscapeRotation = !forceOriginalVideo && mayHaveLostLandscapeRotation(),
+        livePortraitRotation = livePortraitRotation(),
+        probeLiveLandscapeRotation = mayHaveLostLandscapeRotation(),
         liveVideoUrl = if (itemType == SliderItemType.VIDEO && !forceOriginalVideo) {
             ApiUtil.getLiveVideoUrl(hostName, this.id)
         } else {
             null
         },
+        qualitySources = if (itemType == SliderItemType.VIDEO) qualitySources(hostName, apiKey) else null,
     )
+}
+
+private fun Asset.qualitySources(host: String, apiKey: String?): VideoQualitySources? {
+    val original = ApiUtil.getFileUrl(host, id, type, forceOriginal = true, apiKey = apiKey) ?: return null
+    val playback = ApiUtil.getFileUrl(host, id, type, apiKey = apiKey) ?: return null
+    return VideoQualitySources(original, ApiUtil.getLiveVideoUrl(host, id), playback)
 }
 
 fun Asset.isPortraitImage(): Boolean {

@@ -40,6 +40,9 @@ private val SPEED = PillButtonSpec(
 private val SCRUB = PillButtonSpec(
     R.id.slider_ctrl_scrub, R.drawable.ic_slider_scrub, "slider_ctrl_scrub", R.string.slider_scrub_on,
 )
+private val QUALITY = PillButtonSpec(
+    R.id.slider_ctrl_quality, R.drawable.ic_slider_quality, "slider_ctrl_quality", R.string.slider_video_quality,
+)
 private val MUTE = PillButtonSpec(
     R.id.slider_ctrl_mute, R.drawable.ic_slider_unmute, "slider_ctrl_mute", R.string.media_mute,
 )
@@ -85,6 +88,8 @@ internal class ControlsBarViews(
     val speedLabel: TextView,
     val scrubButton: LinearLayout,
     val scrubLabel: TextView,
+    val qualityButton: LinearLayout,
+    val qualityLabel: TextView,
     val muteButton: LinearLayout,
     val muteIcon: ImageView,
     val externalPlayerButton: LinearLayout,
@@ -147,6 +152,8 @@ internal object ControlsPillFactory {
             speedLabel = checkNotNull(video.speed.label),
             scrubButton = video.scrub.view,
             scrubLabel = checkNotNull(video.scrub.label),
+            qualityButton = video.quality.view,
+            qualityLabel = checkNotNull(video.quality.label),
             muteButton = video.mute.view,
             muteIcon = video.mute.icon,
             externalPlayerButton = video.external.view,
@@ -184,15 +191,17 @@ internal object ControlsPillFactory {
         val playPause = pillBar.addButton(buttons.labeledButton(PLAY_PAUSE, R.string.slider_controls_video))
         val speed = pillBar.addButton(buttons.labeledButton(SPEED, R.string.slider_speed_normal))
         val scrub = pillBar.addButton(buttons.labeledButton(SCRUB))
+        val quality = pillBar.addButton(buttons.labeledButton(QUALITY))
         val mute = pillBar.addButton(buttons.iconButton(MUTE))
         val external = pillBar.addButton(buttons.iconButton(EXTERNAL))
-        return VideoButtons(playPause, speed, scrub, mute, external, addDivider(context, pillBar))
+        return VideoButtons(playPause, speed, scrub, quality, mute, external, addDivider(context, pillBar))
     }
 
     private data class VideoButtons(
         val playPause: PillButton,
         val speed: PillButton,
         val scrub: PillButton,
+        val quality: PillButton,
         val mute: PillButton,
         val external: PillButton,
         val divider: View,
@@ -239,6 +248,7 @@ internal object ControlsPillFactory {
             views.playPauseButton,
             views.speedButton,
             views.scrubButton,
+            views.qualityButton,
             views.muteButton,
             views.externalPlayerButton,
             views.intervalButton,

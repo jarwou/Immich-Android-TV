@@ -57,4 +57,13 @@
     <string name="slider_controls_album_review">Add to album</string>
     <string name="slider_scrub_on">Scrub: On</string>
     <string name="slider_scrub_off">Scrub: Off</string>
+    <string name="slider_video_quality">Video quality</string>
+    <string name="slider_quality_auto">Auto 4K</string>
+    <string name="slider_quality_auto_option">Auto (prefer native 4K)</string>
+    <string name="slider_quality_original">Original</string>
+    <string name="slider_quality_live">Live</string>
+    <string name="slider_quality_live_option">Live transcode</string>
+    <string name="slider_quality_server">Server</string>
+    <string name="slider_quality_description">Video quality: %1$s</string>
+    <string name="slider_quality_resolution">Video quality: %1$s, %2$d × %3$d</string>
 </resources>

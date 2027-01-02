@@ -1,6 +1,7 @@
 package nl.giejay.mediaslider.model
 
 import java.util.Objects
+import nl.giejay.mediaslider.config.VideoQualitySources
 
 interface MetaDataProvider {
     suspend fun getValue(): String?
@@ -22,6 +23,7 @@ class SliderItem(
     val liveVideoUrl: String? = null,
     val livePortraitRotation: LivePortraitRotation? = null,
     val probeLiveLandscapeRotation: Boolean = false,
+    val qualitySources: VideoQualitySources? = null,
 ) {
     suspend fun get(metaDataType: MetaDataType): String? {
         return this.metaData[metaDataType]?.getValue()

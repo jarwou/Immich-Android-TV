@@ -28,6 +28,7 @@ class MediaSliderConfiguration(
     var viewPlugins: List<SliderViewPlugin> = emptyList(),
     var keyEventPlugins: List<SliderKeyEventPlugin> = emptyList(),
     val totalAssetCount: Int? = null,
+    val videoQuality: VideoQualitySession = VideoQualitySession(),
 ) {
     val isGradiantOverlayVisible: Boolean
         get() = overlay.hasBottomFields && effects.gradiantOverlay

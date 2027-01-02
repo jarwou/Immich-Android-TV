@@ -4,7 +4,7 @@ import { After, Given, Then, When } from '@cucumber/cucumber'
 import { adb } from '@giejay/android-e2e-runner/adb'
 import { log } from '@giejay/android-e2e-runner/log'
 import { Key } from '@giejay/android-e2e-runner/keys'
-import { eventually, pressKey } from '@giejay/android-e2e-runner/ui'
+import { byTagMatching, dpadSelect, eventually, pressKey } from '@giejay/android-e2e-runner/ui'
 import { startPreparedHlsProxy, type CachedHlsProxy, type CachedAsset } from '../support/cached_hls.js'
 import { deviceServerUrl, immichUrl } from '../support/immich.js'
 import { seedLandscapeRotation, seedLandscapeSwitchAlbum, type LandscapeMode } from '../support/landscape_hls_fixture.js'
@@ -29,10 +29,10 @@ Given('the Immich server has album {string} with landscape rotation case {string
   },
 )
 
-async function installProxy(world: ImmichWorld, streams: CachedAsset[], recordedTiming: boolean) {
+async function installProxy(world: ImmichWorld, streams: CachedAsset[], recordedTiming: boolean, nativeFailure?: 'error' | 'stall') {
   const device = new URL(deviceServerUrl())
   assert.equal(device.hostname, 'localhost', 'The test proxy requires isolated adb reverse')
-  const proxy = await startPreparedHlsProxy(immichUrl(), streams, 0, recordedTiming)
+  const proxy = await startPreparedHlsProxy(immichUrl(), streams, 0, recordedTiming, nativeFailure)
   proxies.set(world, proxy)
   adb(process.env.E2E_UDID || undefined, 'reverse', `tcp:${device.port}`, `tcp:${proxy.port}`)
 }
@@ -43,6 +43,59 @@ Given('the Immich server has album {string} with a cold next landscape clip',
     this.seededAlbums.push(album)
     seededSwitchClips.set(this, clips.map(clip => ({ path: clip.hls.basePath, cyan: clip.cyan })))
     await installProxy(this, clips.map(clip => clip.hls), true)
+  },
+)
+
+Given('the Immich server has album {string} with native original {string} rejection',
+  { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, failure: string) {
+    assert.ok(failure === 'error' || failure === 'stall')
+    const { album, hls } = await seedLandscapeRotation(albumName, 'normal', this.requireApiKey())
+    assert.ok(hls)
+    this.seededAlbums.push(album)
+    await installProxy(this, [hls], false, failure)
+  },
+)
+
+When('I select video quality {string}', { timeout: 40_000 }, async (label: string) => {
+  await pressKey(Key.Center)
+  await dpadSelect(byTagMatching('.*:id/slider_ctrl_quality'))
+  // The platform dialog exposes its actual selectable labels to the remote.
+  const option = 'android=new UiSelector().text(' + JSON.stringify(label) + ')'
+  adb(process.env.E2E_UDID || undefined, 'logcat', '-c')
+  await dpadSelect(option)
+  await pressKey(Key.Back)
+})
+
+Then('the native attempt falls back to rendered 1080p HLS', { timeout: 35_000 },
+  async function (this: ImmichWorld) {
+    const proxy = proxies.get(this)
+    assert.ok(proxy)
+    await eventually('original request, explicit Auto fallback and genuine live decoded frame', async () => {
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D', 'VideoStartup:D')
+      return proxy.originalRequests.size === 1 && logs.includes('Source route=ORIGINAL selection=AUTO') &&
+        logs.includes('Auto native fallback:') && logs.includes('Source route=LIVE selection=AUTO') &&
+        logs.includes('Live video size: 1920x1080') && logs.includes('Live first frame in') &&
+        logs.includes('Selected visible decoded frame in')
+    }, 30_000)
+    const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+    assert.equal((logs.match(/Source route=ORIGINAL selection=AUTO/g) ?? []).length, 1, 'No repeated native attempt')
+    log(logs)
+  },
+)
+
+Then('the selected original decodes at {int} by {int}', { timeout: 45_000 },
+  async function (this: ImmichWorld, width: number, height: number) {
+    const proxy = proxies.get(this)
+    assert.ok(proxy)
+    await eventually('actual original URI and decoded video size', async () => {
+      const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D', 'VideoStartup:D')
+      return proxy.originalRequests.size === 1 && logs.includes('Source route=ORIGINAL selection=ORIGINAL') &&
+        logs.includes(`Direct video size: ${width}x${height}`) &&
+        logs.includes('Direct first frame in') && logs.includes('Selected visible decoded frame in')
+    }, 40_000)
+    const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+    assert.ok(!logs.includes('Preparing live video stream'), 'Original must not request live transcoding')
+    log(logs)
   },
 )
 

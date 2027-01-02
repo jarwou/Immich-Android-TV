@@ -17,6 +17,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import com.zeuskartik.mediaslider.R
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.config.VideoScrubSpeed
+import timber.log.Timber
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.overlay.SliderStyle
@@ -50,6 +51,7 @@ class ControlsOverlayPlugin(
 
     private var handler: Handler? = null
     private var autoHide: ControlsAutoHide? = null
+    private val videoQualityButton = VideoQualityButton()
     private val videoReviewControls = VideoReviewControls(
         currentPlayer = { currentController?.currentPlayer },
         onScrubStart = { autoHide?.cancel() },
@@ -96,14 +98,12 @@ class ControlsOverlayPlugin(
         rootView.addView(built.rootContainer, barParams)
         wireButtonListeners(built)
     }
-
     override fun onLoadConfig(context: SliderViewPluginContext, config: MediaSliderConfiguration) {
         currentConfig = config
         currentController = context.controller
         refreshAppearance()
         updateBottomProgress(config, slideIndex = config.playback.startPosition)
     }
-
     override fun onPageSettled(
         context: SliderViewPluginContext,
         config: MediaSliderConfiguration,
@@ -121,6 +121,7 @@ class ControlsOverlayPlugin(
     }
 
     override fun onPageSelected(context: SliderViewPluginContext, sliderItemIndex: Int) {
+        videoQualityButton.dismiss()
         videoReviewControls.discardScrub()
     }
 
@@ -296,6 +297,13 @@ class ControlsOverlayPlugin(
             currentController?.toggleMute()
             rescheduleAutoHide()
         }
+        v.qualityButton.setOnClickListener {
+            autoHide?.cancel()
+            videoQualityButton.show(v, currentConfig, currentItem?.mainItem, { quality ->
+                videoReviewControls.finishScrub()
+                currentController?.selectVideoQuality(quality)
+            }, ::rescheduleAutoHide)
+        }
         v.externalPlayerButton.setOnClickListener {
             openInExternalPlayer(v.externalPlayerButton.context)
         }
@@ -373,6 +381,7 @@ class ControlsOverlayPlugin(
         v.showTrashButton(callbacks.allowTrashVideo && isVideoItem, currentController?.runningDirection)
         syncPlayPauseIcon()
         syncFavoriteIcon(item?.mainItem?.isFavorite == true)
+        videoQualityButton.update(v, cfg, item?.mainItem, currentController?.currentPlayer)
         v.wireFocusOrder(showSeekRow = isVideoItem)
         refreshAppearance()
         if (isVideoItem && v.rootContainer.visibility == View.VISIBLE) {
@@ -426,11 +435,15 @@ class ControlsOverlayPlugin(
     }
 
     private fun updateVideoProgress() {
-        views?.let(videoReviewControls::update)
+        views?.let {
+            videoReviewControls.update(it)
+            videoQualityButton.update(it, currentConfig, currentItem?.mainItem, currentController?.currentPlayer)
+        }
     }
 
     private fun openInExternalPlayer(context: Context) {
         val url = currentItem?.url ?: return
+        Timber.tag("VideoPlaybackSource").d("External player route=%s", if (url == currentItem?.mainItem?.qualitySources?.original) "ORIGINAL" else "SERVER")
         val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(Uri.parse(url), "video/*") }
         val chooser = Intent.createChooser(intent, context.getString(R.string.open_in_external_player))
         if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -467,6 +480,7 @@ class ControlsOverlayPlugin(
     }
 
     private fun cleanup() {
+        videoQualityButton.dismiss()
         videoReviewControls.reset()
         autoHide?.cancel()
         stopVideoPolling()

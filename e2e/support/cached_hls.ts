@@ -99,6 +99,7 @@ export type CachedHlsProxy = {
   port: number
   segmentHits: Map<string, number>
   requestedAssets: ReadonlySet<string>
+  originalRequests: ReadonlySet<string>
   close: () => Promise<void>
 }
 
@@ -112,9 +113,11 @@ export async function startCachedHlsProxy(serverUrl: string, assetIds: string[],
 /** Serve prepared fixture bytes using the same HTTP paths, pacing and forwarding as recorded HLS. */
 export async function startPreparedHlsProxy(
   serverUrl: string, assets: CachedAsset[], segmentIntervalMs = 0, replayRecordedTiming = false,
+  nativeFailure?: 'error' | 'stall',
 ): Promise<CachedHlsProxy> {
   const segmentHits = new Map(assets.map(asset => [asset.basePath, 0]))
   const requestedAssets = new Set<string>()
+  const originalRequests = new Set<string>()
   assert.ok(Number.isFinite(segmentIntervalMs) && segmentIntervalMs >= 0, 'Invalid segment interval')
   if (replayRecordedTiming) {
     assert.ok(assets.every(asset => [...asset.files.keys()].every(name => {
@@ -131,6 +134,12 @@ export async function startPreparedHlsProxy(
     if (url.origin !== upstream.origin) {
       res.writeHead(400).end()
       return
+    }
+    const original = assets.find(value => url.pathname === value.basePath.replace(/\/video\/stream\/$/, '/original'))
+    if (original && req.method === 'GET') {
+      originalRequests.add(original.basePath)
+      if (nativeFailure === 'error') { res.writeHead(404).end(); return }
+      if (nativeFailure === 'stall') return // Deliberately no bytes until the player cancels the request.
     }
     const asset = assets.find(value => url.pathname.startsWith(value.basePath))
     if (asset) {
@@ -187,6 +196,7 @@ export async function startPreparedHlsProxy(
     port: address.port,
     segmentHits,
     requestedAssets,
+    originalRequests,
     close: () => new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve())
       server.closeAllConnections()
