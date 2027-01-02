@@ -222,7 +222,7 @@ class MediaSliderController(
 
     fun toggleVideoPlayPause(): Boolean {
         val player = currentPlayer ?: return false
-        if (player.isPlaying) {
+        if (player.hasVideoPlaybackIntent()) {
             player.pause()
         } else {
             if (player.contentDuration > 0 && player.currentPosition >= player.contentDuration) {

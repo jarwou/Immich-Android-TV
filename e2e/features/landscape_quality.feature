@@ -21,15 +21,15 @@ Feature: Explicit video quality and safe Auto fallback
     When I open the slideshow controls bar
     And I pause the review video
     And I select video quality "Auto (prefer native 4K)"
-    And I resume the review video
+    And I <resume action>
     And I press the "back" key
     Then the native attempt falls back to rendered 1080p HLS after "<reason>"
     And the labelled landscape video "normal" renders upright moving frames
 
     Examples:
-      | failure | reason                        |
-      | error   | ERROR_CODE_IO_BAD_HTTP_STATUS |
-      | stall   | no rendered native frame      |
+      | failure | reason                        | resume action                                    |
+      | error   | ERROR_CODE_IO_BAD_HTTP_STATUS | resume the review video                          |
+      | stall   | no rendered native frame      | start, pause and resume the stalled native video |
 
   Scenario: Explicit original decodes the native 4K source instead of live HLS
     Given the Immich test server has 1080p live video enabled without offline transcoding

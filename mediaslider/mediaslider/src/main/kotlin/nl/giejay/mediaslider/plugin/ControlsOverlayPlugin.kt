@@ -17,6 +17,7 @@ import nl.giejay.mediaslider.model.SliderItemViewHolder
 import nl.giejay.mediaslider.overlay.SliderStyle
 import nl.giejay.mediaslider.view.MediaSliderController
 import nl.giejay.mediaslider.view.SlideshowDirection
+import nl.giejay.mediaslider.view.hasVideoPlaybackIntent
 
 private const val BAR_BOTTOM_MARGIN_DP = 22
 private const val PROGRESS_HEIGHT_DP = 3
@@ -392,11 +393,12 @@ class ControlsOverlayPlugin(
 
     private fun syncPlayPauseIcon() {
         val v = views ?: return
-        val playing = currentController?.currentPlayer?.isPlaying == true
-        v.playPauseIcon.setImageResource(if (playing) R.drawable.ic_slider_pause else R.drawable.ic_slider_play)
-        v.playPauseButton.contentDescription = v.playPauseButton.context.getString(
-            if (playing) R.string.media_pause else R.string.media_play,
-        )
+        val playing = currentController?.currentPlayer?.hasVideoPlaybackIntent() == true
+        val description = v.playPauseButton.context.getString(if (playing) R.string.media_pause else R.string.media_play)
+        if (v.playPauseButton.contentDescription != description) {
+            v.playPauseIcon.setImageResource(if (playing) R.drawable.ic_slider_pause else R.drawable.ic_slider_play)
+            v.playPauseButton.contentDescription = description
+        }
     }
 
     private fun syncFavoriteIcon(isFavorite: Boolean) {
@@ -433,6 +435,7 @@ class ControlsOverlayPlugin(
     }
 
     private fun updateVideoProgress() {
+        syncPlayPauseIcon()
         views?.let {
             videoReviewControls.update(it)
             videoQualityButton.update(it, currentConfig, currentItem?.mainItem, currentController?.currentPlayer)

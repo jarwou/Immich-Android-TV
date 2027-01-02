@@ -85,6 +85,32 @@ When('I select video quality {string}', { timeout: 40_000 }, async (label: strin
   }, 8_000)
 })
 
+When('I start, pause and resume the stalled native video', { timeout: 35_000 }, async () => {
+  const playSelector = byTagMatching('.*:id/slider_ctrl_play_pause')
+  const play = $(playSelector)
+  const logs = () => adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D')
+  await dpadSelect(playSelector)
+  await eventually('the buffering native player offers Pause before a frame', async () => {
+    return await play.getAttribute('focused') === 'true' && await play.getAttribute('content-desc') === 'Pause'
+  }, 5_000)
+  assert.ok(!logs().includes('Auto native fallback:'), 'Must still be waiting for native video')
+  assert.ok(!logs().includes('Direct first frame in'), 'The native fixture must still be stalled')
+  await pressKey(Key.Center)
+  await eventually('native buffering can be paused from the focused transport button', async () => {
+    return await play.getAttribute('content-desc') === 'Play'
+  }, 5_000)
+  // Deliberately wait longer than the five-second native first-frame watchdog.
+  await browser.pause(6_000)
+  assert.ok(!logs().includes('Auto native fallback:'), 'Intentional pause must cancel the native watchdog')
+  assert.equal(await play.getAttribute('content-desc'), 'Play')
+  captureScreenPixels().savePng('reports/diagnostics/quality-stalled-paused.png')
+  log('Native first-frame watchdog remained cancelled throughout intentional pause')
+  await pressKey(Key.Center)
+  await eventually('resumed native playback offers Pause while waiting for its first frame', async () => {
+    return await play.getAttribute('content-desc') === 'Pause'
+  }, 5_000)
+})
+
 Then('the native attempt falls back to rendered 1080p HLS after {string}', { timeout: 35_000 },
   async function (this: ImmichWorld, reason: string) {
     const proxy = proxies.get(this)
