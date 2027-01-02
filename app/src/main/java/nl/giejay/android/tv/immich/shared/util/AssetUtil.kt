@@ -1,6 +1,5 @@
 package nl.giejay.android.tv.immich.shared.util
 
-import nl.giejay.mediaslider.config.VideoQualitySources
 import nl.giejay.mediaslider.model.SliderItem
 import nl.giejay.mediaslider.model.SliderItemType
 import nl.giejay.mediaslider.model.SliderItemViewHolder
@@ -138,12 +137,6 @@ fun Asset.toSliderItem(
         },
         qualitySources = if (itemType == SliderItemType.VIDEO) qualitySources(hostName, apiKey) else null,
     )
-}
-
-private fun Asset.qualitySources(host: String, apiKey: String?): VideoQualitySources? {
-    val original = ApiUtil.getFileUrl(host, id, type, forceOriginal = true, apiKey = apiKey) ?: return null
-    val playback = ApiUtil.getFileUrl(host, id, type, apiKey = apiKey) ?: return null
-    return VideoQualitySources(original, ApiUtil.getLiveVideoUrl(host, id), playback)
 }
 
 fun Asset.isPortraitImage(): Boolean {
