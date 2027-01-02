@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +80,31 @@ class PlaybackMatrixTests(unittest.TestCase):
         self.assertTrue(both_60[0]['isolate_encoder'])
         self.assertTrue(any(job["feature"] == "large_album_library" for job in matrix))
         self.assertTrue(any(job["feature"] == "performance" for job in matrix))
+
+    def test_full_regression_runs_every_feature_including_slow_suites(self):
+        e2e = Path(__file__).resolve().parents[1]
+        groups = {
+            name: set(features.split())
+            for name, features in re.findall(
+                r"^\s+(regression-[\w-]+)\) suites=\(([^)]+)\) ;;",
+                (e2e / "run-live-video-ci.sh").read_text(),
+                re.MULTILINE,
+            )
+        }
+        expected = {file.stem for file in (e2e / "features").glob("*.feature")}
+        covered = set()
+        slow_covered = set()
+        for job in select_matrix({"SCRUB_FULL": "true"}):
+            features = groups.get(job["feature"], {job["feature"]})
+            covered.update(features)
+            if job.get("run_slow") == "1":
+                slow_covered.update(features)
+        self.assertEqual(covered, expected)
+        slow = {
+            file.stem for file in (e2e / "features").glob("*.feature")
+            if re.search(r"^\s*@slow\b", file.read_text(), re.MULTILINE)
+        }
+        self.assertLessEqual(slow, slow_covered)
 
     def test_every_scope_emits_one_serial_emulator_stream(self):
         for scope in (None, "GPU_BACKEND_CHECK", "SCRUB_FULL", "RECORDED_LIVE_60", "LANDSCAPE_CHECK", "LANDSCAPE_DIRECT_CHECK", "LANDSCAPE_COLD_CHECK", "VIDEO_QUALITY_CHECK", "LEGACY_LIVE_CHECK"):
