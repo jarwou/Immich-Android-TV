@@ -46,6 +46,14 @@ Given('the Immich server has album {string} with a cold next landscape clip',
   },
 )
 
+Given('the Immich server has album {string} with two supported native quality clips',
+  { timeout: 600_000 }, async function (this: ImmichWorld, albumName: string) {
+    const { album, clips } = await seedLandscapeSwitchAlbum(albumName, this.requireApiKey(), 'quality-native-30')
+    this.seededAlbums.push(album)
+    await installProxy(this, clips.map(clip => clip.hls), false)
+  },
+)
+
 Given('the Immich server has album {string} with native original {string} rejection',
   { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, failure: string) {
     assert.ok(failure === 'error' || failure === 'stall')
@@ -56,33 +64,111 @@ Given('the Immich server has album {string} with native original {string} reject
   },
 )
 
+const qualityChoices = ['Auto (prefer native 4K)', 'Original', 'Live transcode']
+const qualityModes = ['Auto', 'Original', 'Live']
+const qualityControl = (id: string) => byTagMatching(`.*:id/${id}`)
+
 When('I select video quality {string}', { timeout: 40_000 }, async (label: string) => {
-  // The feature uses the same controls-opening step and timeout as the verified scrubbing suite.
+  await choosePausedQuality('Live transcode', label)
+})
+
+async function choosePausedQuality(from: string, label: string): Promise<void> {
+  const sourceIndex = qualityChoices.indexOf(from)
+  const targetIndex = qualityChoices.indexOf(label)
+  assert.ok(sourceIndex >= 0 && targetIndex >= 0 && targetIndex !== sourceIndex)
+  const mode = qualityModes[targetIndex].toLowerCase()
   const output = 'reports/diagnostics'
   mkdirSync(output, { recursive: true })
-  const mode = label.startsWith('Auto') ? 'auto' : 'original'
   captureScreenPixels().savePng(`${output}/quality-toolbar-${mode}.png`)
   writeFileSync(`${output}/quality-toolbar-${mode}.xml`, await browser.getPageSource())
-  await dpadSelect(byTagMatching('.*:id/slider_ctrl_quality'))
+  await dpadSelect(qualityControl('slider_ctrl_quality'))
   captureScreenPixels().savePng(`${output}/quality-dialog-${mode}.png`)
-  // The initial mode is migrated Live. ListView owns selection rather than its radio
-  // rows owning individual focus; drive the actual remote from the checked Live row.
-  const live = $('android=new UiSelector().text("Live transcode")')
-  await eventually('legacy Live choice is checked', async () => await live.getAttribute('checked') === 'true', 5_000)
-  assert.ok(label === 'Original' || label.startsWith('Auto'), 'Expected a native quality choice')
+  // ListView owns selection, so navigate the actual remote relative to the checked row.
+  const checked = $(`android=new UiSelector().text("${from}")`)
+  await eventually(`${from} choice is checked`, async () => await checked.getAttribute('checked') === 'true', 5_000)
   adb(process.env.E2E_UDID || undefined, 'logcat', '-c')
-  await pressKey(Key.Up)
-  if (label.startsWith('Auto')) await pressKey(Key.Up)
+  for (let i = 0; i < Math.abs(targetIndex - sourceIndex); i++) {
+    await pressKey(targetIndex < sourceIndex ? Key.Up : Key.Down)
+  }
   captureScreenPixels().savePng(`${output}/quality-focused-${mode}.png`)
   writeFileSync(`${output}/quality-focused-${mode}.xml`, await browser.getPageSource())
   await pressKey(Key.Center)
-  const quality = $(byTagMatching('.*:id/slider_ctrl_quality'))
-  const play = $(byTagMatching('.*:id/slider_ctrl_play_pause'))
+  const quality = $(qualityControl('slider_ctrl_quality'))
+  const play = $(qualityControl('slider_ctrl_play_pause'))
   await eventually('chosen quality is shown and playback remains paused', async () => {
     const description = await quality.getAttribute('content-desc')
-    return description?.includes(mode === 'auto' ? 'Auto' : 'Original') === true &&
+    return description?.includes(qualityModes[targetIndex]) === true &&
       await play.getAttribute('content-desc') === 'Play'
   }, 8_000)
+}
+
+async function qualityPositionMs(): Promise<number> {
+  const value = await $(qualityControl('slider_video_position')).getText()
+  const match = /^(\d+):(\d\d)\.(\d{1,3})$/.exec(value)
+  assert.ok(match, `Expected fractional video time, got "${value}"`)
+  return (Number(match[1]) * 60 + Number(match[2])) * 1000 + Number(match[3].padEnd(3, '0'))
+}
+
+const qualityLogs = () => adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s',
+  'VideoPlaybackSource:D', 'VideoStartup:D')
+
+async function assertRetainedReviewOptions() {
+  assert.ok((await $(qualityControl('slider_ctrl_speed')).getAttribute('content-desc'))?.includes('0.5×'))
+  assert.equal(await $(qualityControl('slider_ctrl_scrub')).getAttribute('content-desc'), 'Scrub: Off')
+}
+
+Then('video quality {string} keeps the review options', { timeout: 20_000 }, async (label: string) => {
+  await eventually(`quality ${label} with decoded resolution`, async () =>
+    (await $(qualityControl('slider_ctrl_quality')).getAttribute('content-desc'))?.includes(label) === true, 12_000)
+  await assertRetainedReviewOptions()
+})
+
+When('I switch paused quality from {string} to {string} retaining review state', { timeout: 65_000 },
+  async (from: string, label: string) => {
+    await assertRetainedReviewOptions()
+    const before = await qualityPositionMs()
+    assert.ok(before >= 250, `Quality switch must start away from zero, got ${before}ms`)
+    await choosePausedQuality(from, label)
+    // A new genuine decoded frame, not an old label or a poster, must confirm the source change.
+    const live = label === 'Live transcode'
+    await eventually('new source rendered while remaining paused at the selected position', async () => {
+      const logs = qualityLogs()
+      return logs.includes(live ? 'Source route=LIVE selection=LIVE' : 'Source route=ORIGINAL selection=AUTO') &&
+        logs.includes(live ? 'Live first frame in' : 'Direct first frame in') &&
+        Math.abs(await qualityPositionMs() - before) <= 150 &&
+        await $(qualityControl('slider_ctrl_play_pause')).getAttribute('content-desc') === 'Play'
+    }, 25_000)
+    await assertRetainedReviewOptions()
+    log(`Quality ${from} -> ${label}: position ${before}ms -> ${await qualityPositionMs()}ms, paused, 0.5× and coarse retained`)
+  },
+)
+
+Then('Auto decodes supported 4K with {int} distinct original assets requested', { timeout: 45_000 },
+  async function (this: ImmichWorld, clips: number) {
+    const proxy = proxies.get(this)
+    assert.ok(proxy)
+    await eventually('native route, real original request and visible decoded 4K', async () => {
+      const logs = qualityLogs()
+      return proxy.originalRequests.size === clips && logs.includes('Source route=ORIGINAL selection=AUTO') &&
+        logs.includes('Direct video size: 3840x2160') && logs.includes('Direct first frame in') &&
+        logs.includes('Selected visible decoded frame in')
+    }, 35_000)
+    const logs = qualityLogs()
+    assert.ok(!logs.includes('Auto native fallback:') && !logs.includes('Preparing live video stream'),
+      'Supported Auto must not transcode native footage')
+    log(logs)
+  },
+)
+
+Then('explicit Live decodes 1080p without trying another native route', { timeout: 45_000 }, async () => {
+  await eventually('selected Live route decoded a genuine 1080p frame', async () => {
+    const logs = qualityLogs()
+    return logs.includes('Source route=LIVE selection=LIVE') && logs.includes('Live video size: 1920x1080') &&
+      logs.includes('Live first frame in') && logs.includes('Selected visible decoded frame in')
+  }, 35_000)
+  const logs = qualityLogs()
+  assert.ok(!logs.includes('Source route=ORIGINAL'), 'Explicit Live must not start another native attempt')
+  log(logs)
 })
 
 When('I start, pause and resume the stalled native video', { timeout: 35_000 }, async () => {

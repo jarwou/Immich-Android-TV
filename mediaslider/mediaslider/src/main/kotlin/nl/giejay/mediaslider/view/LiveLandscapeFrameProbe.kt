@@ -22,9 +22,8 @@ import kotlin.coroutines.resume
 
 private const val PROBE_WIDTH = 32
 private const val PROBE_HEIGHT = 18
-private const val PROBE_DEADLINE_MS = 650L
-private const val PROBE_MAX_SAMPLES = 3
-private const val PROBE_RETRY_MS = 32L
+private const val PREVIEW_POLL_MS = 32L
+private const val PROBE_DEADLINE_MS = 1_800L
 
 /** Read a tiny, decoded SurfaceView frame asynchronously. No extra decoder, stream or screenshot
  * of the window is involved. Unsupported surfaces or unavailable preview pixels fail open.
@@ -40,7 +39,9 @@ internal class LiveLandscapeFrameProbe {
         job = scope.launch {
             val match = withTimeoutOrNull(PROBE_DEADLINE_MS) {
                 val reference = awaitPreviewPixels(preview)
-                compareAvailableFrames(surface, reference)
+                sampleLandscapeFrames(reference, capture = { captureFrame(surface) }) { attempt, evidence ->
+                    Timber.tag("LandscapeRotation").d("Sample %d: %s", attempt, evidence)
+                }
             } ?: LandscapeFrameMatch.INCONCLUSIVE
             checked = true
             job = null
@@ -64,23 +65,10 @@ internal class LiveLandscapeFrameProbe {
     fun release() = scope.cancel()
 }
 
-// PixelCopy immediately after onRenderedFirstFrame can return an empty or stale buffer.
-// Do not make that first sample a permanent orientation decision.
-private suspend fun compareAvailableFrames(surface: SurfaceView, reference: IntArray): LandscapeFrameMatch {
-    repeat(PROBE_MAX_SAMPLES) { attempt ->
-        val evidence = captureFrame(surface)?.let { compareLandscapeFrames(reference, it) }
-        Timber.tag("LandscapeRotation").d("Sample %d: %s", attempt + 1, evidence)
-        val match = evidence?.match ?: LandscapeFrameMatch.INCONCLUSIVE
-        if (match != LandscapeFrameMatch.INCONCLUSIVE) return match
-        delay(PROBE_RETRY_MS)
-    }
-    return LandscapeFrameMatch.INCONCLUSIVE
-}
-
 private suspend fun awaitPreviewPixels(preview: () -> BitmapDrawable?): IntArray {
     while (true) {
         preview()?.probePixels()?.let { return it }
-        delay(PROBE_RETRY_MS)
+        delay(PREVIEW_POLL_MS)
     }
 }
 

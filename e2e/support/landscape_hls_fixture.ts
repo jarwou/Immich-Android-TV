@@ -160,7 +160,8 @@ function setStartupDelay(hls: CachedAsset, delayMs: number): void {
 }
 
 /** Distinct clips with independent cold-start clocks, regardless of viewer ordering. */
-export async function seedLandscapeSwitchAlbum(albumName: string, apiKey: string):
+export async function seedLandscapeSwitchAlbum(albumName: string, apiKey: string,
+  mode: 'normal' | 'quality-native-30' = 'normal'):
 Promise<{ album: SeededAlbum; clips: Array<{ hls: CachedAsset; cyan: boolean }> }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-switch-'))
   try {
@@ -168,10 +169,11 @@ Promise<{ album: SeededAlbum; clips: Array<{ hls: CachedAsset; cyan: boolean }> 
     const clips: Array<{ hls: CachedAsset; cyan: boolean }> = []
     const takenAt = Date.now()
     for (const [index, colour] of ['blue', 'cyan'].entries()) {
-      const original = createOriginal(dir, false, 3840, 2160, false, colour)
+      const native = mode === 'quality-native-30'
+      const original = createOriginal(dir, false, 3840, 2160, native, colour, native ? 30 : 60)
       const id = await uploadVideo(original, new Date(takenAt - index * 60_000), false, apiKey, immichUrl(), 180_000)
-      const hls = prepareHls(dir, original, id, 'normal')
-      const hlsProbe = inspectHls(dir, hls, 'normal')
+      const hls = prepareHls(dir, original, id, mode)
+      const hlsProbe = inspectHls(dir, hls, mode)
       assert.equal(hlsProbe.cyanTop, index === 1)
       const response = await fetch(`${immichUrl()}/api/assets/${id}/thumbnail?size=preview`, {
         headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(20_000),
@@ -183,7 +185,7 @@ Promise<{ album: SeededAlbum; clips: Array<{ hls: CachedAsset; cyan: boolean }> 
       assert.equal(previewProbe.cyanTop, index === 1, 'The actual Immich preview must match its clip')
       assert.equal(previewProbe.pixels, 'upright')
       assetIds.push(id)
-      setStartupDelay(hls, 10_000)
+      if (!native) setStartupDelay(hls, 10_000)
       clips.push({ hls, cyan: index === 1 })
     }
     const album = await api<{ id: string; albumName: string }>(
