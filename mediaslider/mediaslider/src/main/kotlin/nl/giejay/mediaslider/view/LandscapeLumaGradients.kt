@@ -25,6 +25,10 @@ internal fun compareLandscapeLumaGradients(reference: IntArray, decoded: IntArra
     if (reference.size != LANDSCAPE_PROBE_WIDTH * LANDSCAPE_PROBE_HEIGHT || decoded.size != reference.size) {
         return LandscapeFrameMatch.INCONCLUSIVE
     }
+    return compareValidLandscapeLumaGradients(reference, decoded)
+}
+
+private fun compareValidLandscapeLumaGradients(reference: IntArray, decoded: IntArray): LandscapeFrameMatch {
     val edges = reference.lumaEdges()
     if (edges.correlation(reference.reversedArray().lumaEdges()) > MAX_SELF_CORRELATION) {
         return LandscapeFrameMatch.INCONCLUSIVE
