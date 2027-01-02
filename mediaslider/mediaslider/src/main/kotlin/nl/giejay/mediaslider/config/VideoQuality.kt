@@ -46,6 +46,14 @@ class VideoQualitySession {
         }
     }
 
+    /** A legacy setting has a concrete checked choice only when its first route matches that choice. */
+    internal fun displayedMode(item: SliderItem, preferLive: Boolean): VideoQuality? =
+        selected ?: when {
+            preferLive && item.liveVideoUrl != null -> VideoQuality.LIVE
+            item.qualitySources?.original != null && item.url == item.qualitySources.original -> VideoQuality.ORIGINAL
+            else -> null
+        }
+
     /** Do not allocate speculative native video decoders beside the active decoder. */
     internal fun allowsLivePreload(item: SliderItem, preferLive: Boolean): Boolean =
         selected != VideoQuality.AUTO && sources(item, preferLive).firstOrNull()?.kind == VideoSourceKind.LIVE

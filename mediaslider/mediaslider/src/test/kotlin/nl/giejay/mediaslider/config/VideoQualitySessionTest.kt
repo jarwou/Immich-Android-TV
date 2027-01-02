@@ -31,6 +31,18 @@ class VideoQualitySessionTest {
     }
 
     @Test
+    fun checkedQualityReflectsLegacyPlaybackWithoutChangingItsPreference() {
+        val session = VideoQualitySession()
+        assertEquals(VideoQuality.LIVE, session.displayedMode(item(), true))
+        assertEquals(null, session.displayedMode(item(), false))
+        assertEquals(VideoQuality.ORIGINAL, session.displayedMode(item(forceOriginal = true), true))
+        assertEquals(null, session.selected)
+        session.select(VideoQuality.AUTO)
+        session.markNativeFailed("clip")
+        assertEquals(VideoQuality.AUTO, session.displayedMode(item(), true))
+    }
+
+    @Test
     fun explicitModesUseActualOriginalAndConfiguredLiveWithBoundedFallback() {
         val session = VideoQualitySession()
         session.select(VideoQuality.ORIGINAL)

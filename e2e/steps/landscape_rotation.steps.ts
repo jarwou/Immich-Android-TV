@@ -17,7 +17,7 @@ const proxies = new WeakMap<ImmichWorld, CachedHlsProxy>()
 const seededSwitchClips = new WeakMap<ImmichWorld, LandscapeClip[]>()
 const switchStreams = new WeakMap<ImmichWorld, [string, string]>()
 const switchDestinationCyan = new WeakMap<ImmichWorld, boolean>()
-const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'startup-delayed', 'startup-switch-delayed']
+const modes = ['lost', 'retained', 'baked', 'normal', 'server-180', 'server-normal', 'direct-180', 'direct-normal', 'direct-1080', 'quality-native-30', 'startup-delayed', 'startup-switch-delayed']
 
 Given('the Immich server has album {string} with landscape rotation case {string}',
   { timeout: 420_000 }, async function (this: ImmichWorld, albumName: string, mode: string) {
@@ -65,21 +65,34 @@ When('I select video quality {string}', { timeout: 40_000 }, async (label: strin
   writeFileSync(`${output}/quality-toolbar-${mode}.xml`, await browser.getPageSource())
   await dpadSelect(byTagMatching('.*:id/slider_ctrl_quality'))
   captureScreenPixels().savePng(`${output}/quality-dialog-${mode}.png`)
-  // The platform dialog exposes its actual selectable labels to the remote.
-  const option = 'android=new UiSelector().text(' + JSON.stringify(label) + ')'
+  // The initial mode is migrated Live. ListView owns selection rather than its radio
+  // rows owning individual focus; drive the actual remote from the checked Live row.
+  const live = $('android=new UiSelector().text("Live transcode")')
+  await eventually('legacy Live choice is checked', async () => await live.getAttribute('checked') === 'true', 5_000)
+  assert.ok(label === 'Original' || label.startsWith('Auto'), 'Expected a native quality choice')
   adb(process.env.E2E_UDID || undefined, 'logcat', '-c')
-  await dpadSelect(option)
-  await pressKey(Key.Back)
+  await pressKey(Key.Up)
+  if (label.startsWith('Auto')) await pressKey(Key.Up)
+  captureScreenPixels().savePng(`${output}/quality-focused-${mode}.png`)
+  writeFileSync(`${output}/quality-focused-${mode}.xml`, await browser.getPageSource())
+  await pressKey(Key.Center)
+  const quality = $(byTagMatching('.*:id/slider_ctrl_quality'))
+  const play = $(byTagMatching('.*:id/slider_ctrl_play_pause'))
+  await eventually('chosen quality is shown and playback remains paused', async () => {
+    const description = await quality.getAttribute('content-desc')
+    return description?.includes(mode === 'auto' ? 'Auto' : 'Original') === true &&
+      await play.getAttribute('content-desc') === 'Play'
+  }, 8_000)
 })
 
-Then('the native attempt falls back to rendered 1080p HLS', { timeout: 35_000 },
-  async function (this: ImmichWorld) {
+Then('the native attempt falls back to rendered 1080p HLS after {string}', { timeout: 35_000 },
+  async function (this: ImmichWorld, reason: string) {
     const proxy = proxies.get(this)
     assert.ok(proxy)
     await eventually('original request, explicit Auto fallback and genuine live decoded frame', async () => {
       const logs = adb(process.env.E2E_UDID || undefined, 'logcat', '-d', '-s', 'VideoPlaybackSource:D', 'VideoStartup:D')
       return proxy.originalRequests.size === 1 && logs.includes('Source route=ORIGINAL selection=AUTO') &&
-        logs.includes('Auto native fallback:') && logs.includes('Source route=LIVE selection=AUTO') &&
+        logs.includes(`Auto native fallback: ${reason}`) && logs.includes('Source route=LIVE selection=AUTO') &&
         logs.includes('Live video size: 1920x1080') && logs.includes('Live first frame in') &&
         logs.includes('Selected visible decoded frame in')
     }, 30_000)

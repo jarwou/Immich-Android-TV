@@ -26,9 +26,11 @@ internal class VideoQualityButton {
         val context = views.qualityButton.context
         val modes = VideoQuality.entries
         val labels = modes.map { context.getString(it.dialogLabel()) }.toTypedArray()
-        dialog = AlertDialog.Builder(context)
+        val checked = config.videoQuality.displayedMode(item, config.playback.preferLiveVideo)
+            ?.let(modes::indexOf) ?: -1
+        val chooser = AlertDialog.Builder(context)
             .setTitle(R.string.slider_video_quality)
-            .setSingleChoiceItems(labels, config.videoQuality.selected?.let(modes::indexOf) ?: -1) { choice, index ->
+            .setSingleChoiceItems(labels, checked) { choice, index ->
                 choice.dismiss()
                 onSelect(modes[index])
             }
@@ -37,7 +39,11 @@ internal class VideoQualityButton {
                 onDismiss()
             }
             .create()
-        dialog?.show()
+        dialog = chooser
+        chooser.show()
+        // The list, not the underlying transport bar, must own the remote's first key.
+        chooser.listView.requestFocus()
+        chooser.listView.setSelection(checked.coerceAtLeast(0))
     }
 
     fun update(views: ControlsBarViews, config: MediaSliderConfiguration?, item: SliderItem?, player: ExoPlayer?) {
@@ -47,14 +53,9 @@ internal class VideoQualityButton {
             return
         }
         views.qualityButton.visibility = View.VISIBLE
-        val selected = config.videoQuality.selected
-        val default = when {
-            config.playback.preferLiveVideo && item.liveVideoUrl != null -> R.string.slider_quality_live
-            item.url == item.qualitySources.original -> R.string.slider_quality_original
-            else -> R.string.slider_quality_server
-        }
+        val selected = config.videoQuality.displayedMode(item, config.playback.preferLiveVideo)
         val context = views.qualityButton.context
-        val label = context.getString(selected?.label() ?: default)
+        val label = context.getString(selected?.label() ?: R.string.slider_quality_server)
         if (views.qualityLabel.text.toString() != label) views.qualityLabel.text = label
         val size = player?.videoSize
         val description = if (size != null && size.width > 0 && size.height > 0) {

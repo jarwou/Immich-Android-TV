@@ -10,14 +10,14 @@ import { api, immichUrl, type SeededAlbum } from './immich.js'
 import { inspectLandscapeVideo } from './landscape_rotation_probe.js'
 import { seedVideoAlbum, uploadVideo } from './videos.js'
 
-export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'startup-delayed'
+export type LandscapeMode = 'lost' | 'retained' | 'baked' | 'normal' | 'server-180' | 'server-normal' | 'direct-180' | 'direct-normal' | 'direct-1080' | 'quality-native-30' | 'startup-delayed'
 
 function ffmpeg(args: string[]): void {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { timeout: 180_000 })
 }
 
 /** A 4K60 phone-style source: labels, two constant halves and a moving centre marker. */
-function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean, topColour = 'blue'): string {
+function createOriginal(dir: string, rotated: boolean, width: number, height: number, direct: boolean, topColour = 'blue', fps = 60): string {
   const stored = path.join(dir, 'stored.mp4')
   const original = path.join(dir, 'source.mp4')
   const filters = [
@@ -30,11 +30,11 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
     ...(rotated ? ['hflip', 'vflip'] : []),
   ]
   ffmpeg([
-    '-f', 'lavfi', '-i', `color=c=${topColour}:s=${width}x${height}:r=60:d=${direct ? 8 : 2}`,
+    '-f', 'lavfi', '-i', `color=c=${topColour}:s=${width}x${height}:r=${fps}:d=${direct ? 8 : 2}`,
     '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '4',
     '-pix_fmt', 'yuv420p', '-g', '120', '-movflags', '+faststart', stored,
   ])
-  // Stream-copy the pattern so the entire 16-second clip is genuinely 60fps.
+  // Stream-copy the pattern so the entire 16-second clip retains the source frame rate.
   ffmpeg([
     '-stream_loop', direct ? '1' : '7', '-display_rotation:v:0', rotated ? '180' : '0', '-i', stored,
     '-c', 'copy', '-t', '16', '-movflags', '+faststart', original,
@@ -42,7 +42,7 @@ function createOriginal(dir: string, rotated: boolean, width: number, height: nu
   const probe = inspectLandscapeVideo(original)
   assert.equal(probe.width, width)
   assert.equal(probe.height, height)
-  assert.equal(probe.frameRate, '60/1')
+  assert.equal(probe.frameRate, `${fps}/1`)
   assert.equal(probe.rotation, rotated ? 180 : 0)
   assert.equal(probe.pixels, rotated ? 'inverted' : 'upright')
   assert.equal(probe.marker, 'red')
@@ -105,7 +105,7 @@ function inspectHls(dir: string, hls: CachedAsset, mode: LandscapeMode) {
   if (!mode.startsWith('server-')) {
     assert.equal(probe.rotation, mode === 'retained' ? 180 : 0)
     assert.equal(probe.pixels, mode === 'lost' || mode === 'retained' ? 'inverted' : 'upright')
-    assert.equal(probe.frameRate, '60/1')
+    assert.equal(probe.frameRate, mode === 'quality-native-30' ? '30/1' : '60/1')
   }
   return probe
 }
@@ -114,10 +114,10 @@ export async function seedLandscapeRotation(albumName: string, mode: LandscapeMo
 Promise<{ album: SeededAlbum; hls?: CachedAsset }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'immich-landscape-rotation-'))
   try {
-    const rotated = !['normal', 'server-normal', 'startup-delayed', 'direct-normal'].includes(mode)
+    const rotated = !['normal', 'server-normal', 'startup-delayed', 'direct-normal', 'quality-native-30'].includes(mode)
     const width = mode === 'direct-1080' ? 1920 : 3840
     const height = mode === 'direct-1080' ? 1080 : 2160
-    const original = createOriginal(dir, rotated, width, height, mode.startsWith('direct-'))
+    const original = createOriginal(dir, rotated, width, height, mode.startsWith('direct-') || mode === 'quality-native-30', 'blue', mode === 'quality-native-30' ? 30 : 60)
     // Reuse the stress-fixture one-shot preview recovery for full-resolution landscape sources.
     // Immich must still serve the real generated preview and byte-identical original.
     const album = await seedVideoAlbum(albumName, original, false, apiKey, immichUrl(), 180_000)
